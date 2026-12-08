@@ -736,6 +736,31 @@ fn expected_video_segments(fixture: &Path) -> (Vec<u64>, Vec<u64>, u32) {
     )
 }
 
+/// フィクスチャの音声が時間変化していること（`tests/fixtures/gen.sh` の `aevalsrc`）。
+/// 定常サイン波にするとコーデックによって音声パケットが同一バイト列になり、
+/// 音声の位置ずれ（ソース上の DTS とは別の位置から引く誤り）を検出するこのファイルのテストが、失敗せずに効かなくなる。
+#[test]
+#[ignore = "tests/fixtures/sample.mp4 と ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn fixture_audio_packets_are_not_repeated() {
+    if common::skip_if_missing("ffprobe") {
+        return;
+    }
+    for path in [common::fixture_path(), common::aac_fixture_path()] {
+        if common::skip_if_fixture_missing_at(&path) {
+            return;
+        }
+        let crcs = ffprobe_audio_crc_ordered(&path);
+        let head = &crcs[..crcs.len().min(50)];
+        let distinct: HashSet<&String> = head.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            head.len(),
+            "{} の音声パケットに同一バイト列がある。音声を時間変化する信号に戻すこと",
+            path.display()
+        );
+    }
+}
+
 /// 完了条件:
 /// - フィクスチャで差分0件（出力の全音声パケットが入力に存在する）
 /// - 出力の音声パケット数が `select_audio_segments` の計算結果（

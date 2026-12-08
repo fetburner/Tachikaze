@@ -3,7 +3,7 @@
   "private": true,
   "description": "日本語ドキュメントの textlint 用（本体は Rust。Node はドキュメント検査にのみ使う）",
   "scripts": {
-    "docs-lint": "textlint README.md CLAUDE.md THIRD-PARTY-NOTICES.md 'docs/**/*.md'"
+    "docs-lint": "textlint README.md CLAUDE.md THIRD-PARTY-NOTICES.md 'docs/**/*.md' '.github/ISSUE_TEMPLATE/*.md'"
   },
   "devDependencies": {
     "textlint": "16.1.4",
