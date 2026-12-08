@@ -1,6 +1,6 @@
 # Docker で使う
 
-外部3ツール（chapter_exe / join_logo_scp / dtvindex）と ffmpeg を自分でビルド・配置したくない人向けに、`Dockerfile` を用意してある。**変えないもの**: `cut`/`auto` の出力先は `-o`（必須）で明示指定し、`remap-subs` を単体実行したときだけ入力の隣に既定の出力名を置く。`analyze` はキャッシュに入力への symlink（`work.mp4`）を張って `chapter_exe` を走らせる。これらはコンテナ内でも同じ。
+外部3ツール（chapter_exe / join_logo_scp / dtvindex）と ffmpeg を自分でビルド・配置したくない人向けに、`Dockerfile` を用意してある。**変えないもの**: `cut`/`auto` の出力先は `-o`（必須）で明示指定し、`remap-subs` を単体実行したときだけ入力の隣に既定の出力名を置く。`analyze` はキャッシュに入力への symlink（`work.mp4`）を張って `chapter_exe` を走らせる。これらはコンテナ内でも同じ（[usage.md](usage.md)「ファイルの置き場所」）。
 
 Linux (arm64) で**実際に `docker build` / `docker run` を実行して確認済み**（2026 年 8 月時点）。この文書はキャッシュの置き場所を `--cache-dir` 1本に統合した後の CLI を前提に書いてある（`src/workdir.rs`）。
 

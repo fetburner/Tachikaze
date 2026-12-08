@@ -6,7 +6,7 @@
 
 ## 既定で付与すべきオプション
 
-既定で `-set autocm_sub 11 -set param_cuttr 1` を付ける（`src/analyze.rs::DEFAULT_JLS_SET`、`--jls-set` で上書きできる）。根拠は次の2小節の実測。`-inlogo` はロゴ検出に成功したときだけ渡す（条件は `src/analyze.rs::inlogo_decision`）。
+既定で `-set autocm_sub 11 -set param_cuttr 1` を付ける（`src/analyze.rs::DEFAULT_JLS_SET`、`--jls-set` で上書きできる）。根拠は次の2小節の実測。`-inlogo` はロゴ検出に成功したときだけ渡す（条件は [usage.md](usage.md)「ロゴ検出」、実装は `src/analyze.rs::inlogo_decision`）。
 
 **`autocm_sub`/`param_cuttr` の既定値はロゴあり・なしで変えない**（実測・根拠は下記「実測の記録: ロゴあり/なしの比較」）。この節の `autocm_sub`/`param_cuttr` の実測（次の2小節）はいずれも**ロゴ無し（`-inlogo` 省略）の状態**で得たもの。
 

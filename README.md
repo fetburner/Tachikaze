@@ -23,7 +23,7 @@ $ tachikaze auto IN.mp4 -o OUT.mp4
 
 `auto` は `prepare` → `analyze` → gate → `cut` → `remap-subs` を対話なしで実行します。gate が疑わしいと判定した場合は cut せずに終了します（`--ignore-gate` で無視可）。
 
-`analyze`/`auto` はロゴ検出を既定で有効にし、ロゴ矩形も入力から自動推定します。無効化するには `--no-logo` を指定してください。
+`analyze`/`auto` はロゴ検出を既定で有効にし、ロゴ矩形も入力から自動推定します。無効化するには `--no-logo` を指定してください（詳細は [docs/usage.md](docs/usage.md)「ロゴ検出」）。
 
 判断を挟みたい場合:
 
@@ -92,9 +92,9 @@ Apple Silicon の VideoToolbox は実測でソフトウェア経路より約7〜
 
 | ツール | 役割 |
 |---|---|
-| chapter_exe | 無音・シーンチェンジ検出 |
-| join_logo_scp | CM 判定（Trim 生成） |
-| dtvindex | 共通フレーム番号の索引 |
+| [chapter_exe](https://github.com/tobitti0/chapter_exe) | 無音・シーンチェンジ検出 |
+| [join_logo_scp](https://github.com/tobitti0/join_logo_scp) | CM 判定（Trim 生成） |
+| [dtvindex](https://github.com/tobitti0/dtvindex) | 共通フレーム番号の索引 |
 | ffmpeg / ffprobe | prepare・検証など |
 
 - macOS でのビルド手順: [docs/toolchain-macos.md](docs/toolchain-macos.md)
@@ -137,12 +137,15 @@ $ install -m 755 tachikaze-vX.Y.Z-TARGET/tachikaze /usr/local/bin/
 - `avc3`・QuickTime `.mp3` sample entry・`stsd` の複数エントリ・オープン GOP・映像か音声が 2 本以上の入力は、`cut` が明示エラーで止める
 - edit list（`elst`）と字幕トラックは `prepare` が取り除く（`auto` は自動で実行する）。字幕はサイドカーとして残る
 
+未対応の入力の回避策と、プレイヤー（Kodi など）での既知の問題は [docs/usage.md](docs/usage.md)「未対応の入力」「既知の制限」にあります。
+
 ## ドキュメント
 
 使う人向け:
 
 | 文書 | 内容 |
 |---|---|
+| [docs/usage.md](docs/usage.md) | 各コマンドの詳細・ファイルの置き場所・exit code・未対応の入力・既知の制限 |
 | [docs/jls-settings.md](docs/jls-settings.md) | CM 検出が外れたときの調整 |
 | [docs/docker.md](docs/docker.md) | Docker で使う方法 |
 | [docs/toolchain-macos.md](docs/toolchain-macos.md) | 外部ツールのビルドとインストール |
@@ -154,6 +157,8 @@ $ install -m 755 tachikaze-vX.Y.Z-TARGET/tachikaze /usr/local/bin/
 | [docs/pipeline.md](docs/pipeline.md) | 処理の流れと外部ツールの入出力 |
 | [docs/mp4-atom.md](docs/mp4-atom.md) | mp4 読み書きの検証済みコードと落とし穴 |
 | [docs/measurements.md](docs/measurements.md) | 実測データ |
+
+文書中の **実測** は実ファイルで確かめた値、**未検証** は推測です。
 
 ## ライセンスと帰属
 

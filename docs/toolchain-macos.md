@@ -131,11 +131,11 @@ ln -sf /path/to/IN.mp4 work.mp4
 chapter_exe -v work.mp4 -o scp.txt      # work.mp4.dtvi が作業ディレクトリに作られる
 ```
 
-これは3ツールを直接叩く場合の例。`tachikaze` 経由で使う場合は下記「ビルド後の配置とインストール」の構成にすれば、`JL/JL_標準.txt` のような相対指定は不要になる（`tachikaze` 側が探索する）。
+これは3ツールを直接叩く場合の例。`tachikaze` 経由で使う場合は下記「ビルド後の配置とインストール」の構成にすれば、`JL/JL_標準.txt` のような相対指定は不要になる（`tachikaze` 側が探索する。[usage.md](usage.md)「ファイルの置き場所」）。
 
 ## ビルド後の配置とインストール
 
-3 ツールと `JL/` は本リポジトリに含まれないため、`tachikaze` 側の `make install`（後述）の対象にはならない。配置先は `tachikaze` 本体の探索仕様に合わせる。本体は自分でビルドせず、GitHub Releases のビルド済みバイナリでも入れられる（[README](../README.md)「ビルド済みバイナリ」）。
+3 ツールと `JL/` は本リポジトリに含まれないため、`tachikaze` 側の `make install`（後述）の対象にはならない。配置先は `tachikaze` 本体の探索仕様（[usage.md](usage.md)「ファイルの置き場所」）に合わせる。本体は自分でビルドせず、GitHub Releases のビルド済みバイナリでも入れられる（[README](../README.md)「ビルド済みバイナリ」）。
 
 | もの | 配置先 |
 |---|---|

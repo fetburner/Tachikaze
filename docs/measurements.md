@@ -13,7 +13,7 @@
 | シーンチェンジ由来の IDR | **存在しない** |
 | オープン GOP | なし（dtvindex の `leading_frame_count` = 0） |
 
-Amatsukaze の出力ではない（Amatsukaze は AAC を出す）。Opus + 固定 4 秒 GOP は配信系トランスコードの典型的な設定。放送録画（H.264 + AAC）は字幕トラックや `elst` を持つことが多い。これらは `tachikaze prepare`（字幕をサイドカーへ退避・`elst` を除去）が1回の ffmpeg 呼び出しで前処理する。`auto` はこの `prepare` を先頭で自動的に呼ぶため、利用者が個別に前処理を意識する必要はない。
+Amatsukaze の出力ではない（Amatsukaze は AAC を出す）。Opus + 固定 4 秒 GOP は配信系トランスコードの典型的な設定。放送録画（H.264 + AAC）は字幕トラックや `elst` を持つことが多い。これらは `tachikaze prepare`（字幕をサイドカーへ退避・`elst` を除去）が1回の ffmpeg 呼び出しで前処理する（[usage.md](usage.md)「prepare」）。`auto` はこの `prepare` を先頭で自動的に呼ぶため、利用者が個別に前処理を意識する必要はない。
 
 **この GOP 構造が本プロジェクトの設計を決めている。** シーンチェンジ検出が無効な設定でエンコードされているため、「CM 境界＝シーンチェンジ＝IDR」という期待が成立しない。
 
