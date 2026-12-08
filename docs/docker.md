@@ -1,8 +1,6 @@
 # Docker で使う
 
-→ 入口: [overview.md](overview.md)
-
-外部3ツール（chapter_exe / join_logo_scp / dtvindex）と ffmpeg を自分でビルド・配置したくない人向けに、`Dockerfile` を用意してある。**変えないもの**: `cut`/`auto` の出力先は `-o`（必須）で明示指定し、`remap-subs` を単体実行したときだけ入力の隣に既定の出力名を置く。`analyze` はキャッシュに入力への symlink（`work.mp4`）を張って `chapter_exe` を走らせる。これらはコンテナ内でも同じ（[architecture.md](architecture.md)「パス解決」節）。
+外部3ツール（chapter_exe / join_logo_scp / dtvindex）と ffmpeg を自分でビルド・配置したくない人向けに、`Dockerfile` を用意してある。**変えないもの**: `cut`/`auto` の出力先は `-o`（必須）で明示指定し、`remap-subs` を単体実行したときだけ入力の隣に既定の出力名を置く。`analyze` はキャッシュに入力への symlink（`work.mp4`）を張って `chapter_exe` を走らせる。これらはコンテナ内でも同じ。
 
 Linux (arm64) で**実際に `docker build` / `docker run` を実行して確認済み**（2026 年 8 月時点）。この文書はキャッシュの置き場所を `--cache-dir` 1本に統合した後の CLI を前提に書いてある（`src/workdir.rs`）。
 
@@ -71,7 +69,7 @@ builder を distroless と同じ Debian 世代に揃えれば **`tachikaze` / `j
 
 - distroless には `apt` / `dpkg` が無いため、`ldd` の出力から**手作業でファイルリストを組み、依存ライブラリが変わるたびに追随する**運用になる。Dockerfile は Debian trixie の apt から `ffmpeg` を入れるため、apt リポジトリの更新で `ffmpeg` の版や依存ライブラリの集合が変わりうる。`chapter_exe` / `join_logo_scp` / `dtvindex` は `scripts/build-external-tools.sh` の commit SHA に固定している（下記「Dockerfile の構成」参照）
 - 共有ライブラリ本体だけでなく、`libfontconfig` の設定ファイル・`ca-certificates` のバンドル・`iconv` の `gconv` モジュールなど、**ファイル以外の実行時データも一致させる必要がある**。今回は未検証だが、`ffmpeg` が TLS 系ライブラリ（`libgnutls` / `libssl`）を含んでいることから、証明書バンドルが必要になる場面はありうる
-- 手作業でのライブラリ一覧管理は、抜け漏れが「ビルドは通るが実行時にしか判明しない」失敗モードを生む。CLAUDE.md「静かに壊れる4つの罠」と同じ種類の問題（エラーを出さずに間違った・不完全な結果になる）を Dockerfile 自体に持ち込むことになるため避けた
+- 手作業でのライブラリ一覧管理は、抜け漏れが「ビルドは通るが実行時にしか判明しない」失敗モードを生む。エラーを出さずに間違った・不完全な結果になる種類の問題を Dockerfile 自体に持ち込むことになるため避けた
 
 一方 `tachikaze` / `join_logo_scp` の2本だけを distroless にしても、**同じイメージ内に `chapter_exe` / `dtvindex` / `ffmpeg` 用の Debian ベースレイヤーを残す必要がある**。そのため、イメージサイズも攻撃面（シェル・パッケージマネージャの有無）も変わらない。得られる利益がない。
 

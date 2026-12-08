@@ -10,7 +10,7 @@
 //!    含めた完走を確認するテスト**（[`auto_completes_full_pipeline_with_fake_tools`]）。
 //!    `dtvindex` の代わりに実物の `tests/data/sample.dtvi` をコピーするだけの
 //!    シェルスクリプトを使うことで、`cut` の自己検証（`.dtvi` とサンプル表の
-//!    突き合わせ、CLAUDE.md 罠3）まで含めて本物のパイプラインを通す
+//!    突き合わせ）まで含めて本物のパイプラインを通す
 //!    （`src/analyze.rs` の単体テスト
 //!    `run_stops_pipeline_and_surfaces_stderr_on_first_failure` と同じ技法）。
 //!    字幕トラック付きフィクスチャは使わない: `prepare` が字幕トラック除去のために
@@ -438,7 +438,7 @@ fn auto_ignore_gate_overrides_gate_stop_but_gate_alone_stops_without_it() {
 /// 完了条件(issue #72):
 /// - `analyze -o -` の出力が標準出力に出て、`-o PATH` と同じ内容になる
 /// - `cut --trim -` が標準入力から trim を読める
-/// - `auto` の標準出力は完全に空（診断はすべて stderr、CLAUDE.md の方針）
+/// - `auto` の標準出力は完全に空（診断はすべて stderr）
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と tests/data/sample.dtvi、ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn analyze_and_cut_support_dash_for_stdout_and_stdin() {
@@ -545,7 +545,7 @@ fn analyze_and_cut_support_dash_for_stdout_and_stdin() {
     );
 
     // カレントディレクトリに `-` という名前のファイルが作られていないこと
-    // （CLAUDE.md の罠、issue #72「罠」2）。
+    // （issue #72「罠」2）。
     assert!(
         !tmp_dir.join("-").exists(),
         "`-` という名前のファイルが作られてはいけない"
@@ -846,7 +846,7 @@ fn auto_force_bypasses_skip_and_reaches_analyze() {
 }
 
 /// 完了条件（issue #73「罠」）: `--ignore-gate` が無視するのは gate の判定だけで、
-/// `.dtvi` 必須（CLAUDE.md 罠3）や自己検証は緩めない。`--ignore-gate` を付けても
+/// `.dtvi` 必須や自己検証は緩めない。`--ignore-gate` を付けても
 /// 外部ツールが引けず `.dtvi` を生成できない状態では、gate に到達する前の
 /// `analyze` の段階で失敗する（[`run_auto_without_tools`] と同じ手法）。
 #[test]

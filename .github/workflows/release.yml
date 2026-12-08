@@ -5,7 +5,9 @@ name: Release
 # Linux は musl で静的リンクし、glibc の版に左右されないようにする。
 # 外部3ツール・JL・ffmpeg は GPL のソース提供条件が付くため配らない（README「ライセンスと帰属」）。
 # 既定の権限は読み取りだけ。書き込みはリリースを作るジョブだけに与える。
-# タグを push する前に Cargo.toml と Cargo.lock の版を上げておくこと（CLAUDE.md「リリース」）。
+# 手順: (1) Cargo.toml と Cargo.lock の版を上げる PR をマージする (2) git tag vX.Y.Z && git push origin vX.Y.Z
+# (3) このワークフローの成功と、下書きの中身（3 つの tar.gz と .sha256、生成されたノート）を確かめてから公開する。
+# タグと Cargo.toml の版が違えば check-version が止める。
 
 on:
   push:

@@ -1,27 +1,25 @@
 //! analyze コマンド: `dtvindex build` → `chapter_exe -v` → `join_logo_scp` の
 //! 3 ツールパイプラインを実行し、`trim.avs` を生成する。
 //!
-//! 処理の流れ（`docs/pipeline.md` の「全体像」節）:
+//! 処理の流れ:
 //!
 //! ```text
 //! work.mp4 (入力への symlink)
 //!   ├─ dtvindex build work.mp4 -o work.mp4.dtvi
 //!   ├─ chapter_exe -v work.mp4 -o scp.txt
-//!   ├─ (--logo 指定時のみ) .lgd を読み、ffmpeg でロゴ矩形のフレームを流して
-//!   │      ロゴ表示区間を判定し、閾値以上なら logoframe.txt を書く（[`detect_logo`]）
+//!   ├─ (--no-logo 以外) ロゴを検出し、閾値以上なら logoframe.txt を書く
+//!   │      （`--logo` なら指定の .lgd、省略時は入力から推定した矩形。[`detect_logo`]）
 //!   └─ join_logo_scp -inscp scp.txt -incmd <JL command file> \
 //!          [-inlogo logoframe.txt] \
 //!          -o trim.avs -oscp detail.jls -set autocm_sub 11 -set param_cuttr 1
 //! ```
 //!
-//! `-inlogo` は既定では付けない。E14-2（`docs/measurements.md`「ロゴの残存」）で
-//! 判明したとおり、対象素材は delogo 済みでもロゴが実際には残っている場合がある
-//! ため、`--logo <path>`（`.lgd`、`make-logo` で作る）を指定したときだけ自前の
-//! ロゴ検出（`crate::logo`）を通す。検出フレーム割合が閾値未満、または
-//! logoframe の出力が空（[`inlogo_decision`] 参照）ならフォールバックして
-//! `-inlogo` を渡さない（[`detect_logo`] の doc comment参照、issue #97）。
-//! `--logo` を省略、またはフォールバックした場合は従来どおり付けず、join_logo_scp は
-//! 全フレームをロゴ表示中とみなす。
+//! ロゴ検出（`crate::logo`）は、`--logo <path>`（`.lgd`、`make-logo` で作る）を指定すればその
+//! ロゴで、省略すれば入力自身から推定した矩形（[`run_auto_logo_detection`]、E18-5）で行う。
+//! 対象素材は delogo 済みでもロゴが残っている場合がある（`docs/measurements.md`「ロゴの残存」）。
+//! 検出フレーム割合が閾値未満、または logoframe の出力が空（[`inlogo_decision`] 参照）なら
+//! フォールバックして `-inlogo` を渡さない（[`detect_logo`] の doc comment 参照、issue #97）。
+//! `--no-logo` またはフォールバックのときは付けず、join_logo_scp は全フレームをロゴ表示中とみなす。
 
 use std::ffi::OsStr;
 use std::fs;
@@ -81,7 +79,7 @@ pub struct AnalyzeConfig {
     /// `trim.avs` をキャッシュ以外にも書き出すパス。`None` ならキャッシュ
     /// （[`AnalyzeOutput::cache_trim_path`]）にだけ書く。標準出力へ書く場合
     /// （CLI の `-o -`）はここに渡さず、呼び出し側が [`AnalyzeOutput::raw_trim`]
-    /// を使う（`-` という名前のファイルを作ってしまわないため、CLAUDE.md の罠）。
+    /// を使う（`-` という名前のファイルを作ってしまわないため）。
     pub output: Option<PathBuf>,
     /// `--cache-dir`（キャッシュの根）。未指定なら既定値
     /// （`workdir::cache_root` の doc comment参照）。
@@ -373,7 +371,7 @@ fn run_pipeline(
         )?
     } else {
         // `--logo` があるときだけ動く経路（E14-8、issue #97）。フレーム数の不一致
-        // （`frames::stream_luma_frames_with` が内部で検査する。CLAUDE.md 罠3）は
+        // （`frames::stream_luma_frames_with` が内部で検査する）は
         // ここで `?` によりエラーとして中断し、この時点ではまだ join_logo_scp を
         // 起動していない（issue #97「罠」: この検査は省略可能なオプションにせず、
         // 必ず join_logo_scp の起動前に済ませる）。
@@ -597,7 +595,7 @@ fn run_auto_logo_detection(
 
     // 2. 標本の通し番号 → フレーム番号 → 本編/CM の分類器を組み立てる。
     //    実際のキーフレーム位置（`.dtvi` の `frame_number`）から作り、GOP=120の
-    //    等間隔仮定では計算しない（CLAUDE.md 罠3、issue #135「罠」）。
+    //    等間隔仮定では計算しない（issue #135「罠」）。
     let keyframe_frame_numbers = dtvi_keyframe_frame_numbers(dtvi);
     let cm_ranges = cm_ranges_from_trim(no_logo_trim, total_frames);
     eprintln!(
@@ -611,7 +609,7 @@ fn run_auto_logo_detection(
     // サンプル由来）と ffmpeg の `-skip_frame nokey`（デコーダの IDR 判定由来）は
     // 別経路のため、**枚数が一致する保証は無い**（レビュー指摘: フィクスチャや
     // 手元の実測クリップで偶然一致していただけ）。対応がずれると静かに間違った
-    // 候補が選ばれる（例外は飛ばない、issue #135「罠」・CLAUDE.md 罠3）ため、
+    // 候補が選ばれる（例外は飛ばない、issue #135「罠」）ため、
     // 「ffmpeg が実際に流したキーフレーム数」と「.dtvi のキーフレーム数」の
     // **両方向**の食い違いを検査する必要がある。
     //
@@ -967,7 +965,7 @@ fn train_and_detect_candidate_two_pass(
 }
 
 /// ffmpeg が実際に流したキーフレーム数と `.dtvi` 由来のキーフレーム数が一致する
-/// ことを検査する（レビュー指摘、issue #135「罠」・CLAUDE.md 罠3の一般形）。
+/// ことを検査する（レビュー指摘、issue #135「罠」）。
 ///
 /// `.dtvi` のキーパケット（mp4 の同期サンプル由来）と ffmpeg の
 /// `-skip_frame nokey`（デコーダの IDR 判定由来）は別経路のため、**枚数が
@@ -1014,7 +1012,7 @@ fn verify_keyframe_count_matches_dtvi(
          両者は別経路（mp4 の同期サンプル vs ffmpeg の -skip_frame nokey）のため、枚数の\
          一致は保証されていません。対応がずれると本編のフレームが CM 群に混ざったまま\
          採点され、静かに間違った候補が選ばれるため中断します\
-         （issue #135「罠」、CLAUDE.md 罠3の一般形）。"
+         （issue #135「罠」）。"
     );
     Ok(())
 }
@@ -1139,7 +1137,7 @@ fn auto_logo_name(input: &Path) -> String {
 /// 落とす（[`read_score_cache`] 参照）。
 ///
 /// ヒット時に読み取った要素数が `expected_frame_count` と一致しない場合も
-/// キャッシュを無視してフルパスへ落とす（CLAUDE.md 罠3の一般形）。キャッシュは
+/// キャッシュを無視してフルパスへ落とす（表示順とデコード順の混同の一般形）。キャッシュは
 /// 最適化であり無くても正しく動くため、書き込み失敗は警告に留めて続行する。
 ///
 /// スコア列が確定した後（キャッシュヒットでもフルデコードでも）の判定は
@@ -1393,9 +1391,7 @@ fn score_cache_key(
     fnv1a_64(&buf)
 }
 
-/// キャッシュファイルのパス（`cwd` = キャッシュディレクトリ内、
-/// `docs/architecture.md`「パス解決」の「キャッシュ（再生成可能な中間物）」に
-/// 合致する置き場所）。
+/// キャッシュファイルのパス（`cwd` = キャッシュディレクトリ内。再生成できる中間物の置き場所）。
 ///
 /// 同じ入力で `.lgd` を再学習すると鍵が変わり、古いキーのファイルは
 /// `cwd` に残り続ける。`analyze` を再実行するたびに他候補分も含めて掃除する
@@ -1403,7 +1399,7 @@ fn score_cache_key(
 /// を順に試す最中に自分自身の直前の結果まで消してしまいかねず、掃除の範囲を
 /// 「今回のキー以外」に絞る判定はこの関数の外（呼び出し元）の知識が要って
 /// 複雑になる。`--cache-dir` 配下は元々「消えても `analyze` の再実行で
-/// 作り直せる中間物」という規約（`docs/architecture.md`「パス解決」）のため、
+/// 作り直せる中間物」という規約のため、
 /// 古いキーのファイルが溜まる問題は自動掃除を作らず、キャッシュディレクトリ
 /// ごと消す既存の運用に委ねる（issue #152「やること 6」）。
 fn score_cache_path(cwd: &Path, key: u64) -> PathBuf {
@@ -1483,7 +1479,7 @@ fn write_score_cache(path: &Path, scores: &[(f32, f32)]) -> std::io::Result<()> 
 /// - 保存されている要素数が `expected_frame_count` と一致しない、または
 ///   ファイルサイズが要素数から導ける期待値と食い違う（壊れている）
 ///
-/// **要素数検査を省くと静かに壊れる**（CLAUDE.md 罠3の一般形、issue
+/// **要素数検査を省くと静かに壊れる**（表示順とデコード順の混同の一般形、issue
 /// #152「罠」）: フレーム数が違う `.dtvi` に対して古いスコア列を使うと、
 /// 例外を出さずロゴ区間がずれた trim が出る。
 fn read_score_cache(path: &Path, expected_frame_count: u64) -> Option<Vec<(f32, f32)>> {
@@ -1651,7 +1647,7 @@ fn decode_logo_scores_full(
 /// 1. **キーフレーム走査**: [`frames::stream_keyframe_cropped_luma_frames`]
 ///    でロゴ矩形をffmpeg側でクロップしたキーフレームを流し、`mask.evaluate`
 ///    する。読めた枚数と [`dtvi_keyframe_frame_numbers`] の要素数の一致を
-///    検査する（CLAUDE.md 罠3）。**`stream_keyframe_luma_frames`（全画面）＋
+///    検査する（表示順とデコード順の混同を防ぐ）。**`stream_keyframe_luma_frames`（全画面）＋
 ///    `dict::crop_frame`（Rust手動クロップ）は使わない**（`frames.rs`
 ///    「実録画で見つかった罠」参照: 手動クロップと `-vf crop` はビット単位で
 ///    一致せず、着地オラクルが実録画で誤って失敗する）。
@@ -1680,8 +1676,8 @@ fn decode_logo_scores_full(
 ///    E2Eで判明: 詳細は同関数の doc comment「罠1」「罠2」参照）を使う。
 ///    各範囲の先頭フレームの
 ///    corr が手順1で得た同じキーフレームの corr と完全一致することを
-///    [`verify_landing_oracle`] で検査する（着地オラクル、CLAUDE.md 罠3の
-///    一般形）。[`hier::assemble_full_scores`] で全長 corr 列を組み立て、
+///    [`verify_landing_oracle`] で検査する（着地オラクル）。
+///    [`hier::assemble_full_scores`] で全長 corr 列を組み立て、
 ///    無改造の `logo_interval::write_result` に通す。出力（S/E行の範囲欄）が
 ///    まだホールド補間のままの GOP を指していれば、それも精緻化対象に加える。
 ///    さらに**現在精緻化済みのGOPの隣接GOP**も無条件に精緻化対象に加え
@@ -1717,7 +1713,7 @@ fn detect_logo_scores_hier(
          実際の行数（{}）が一致しません。ヘッダが改竄されている、または .dtvi が\
          壊れている可能性があります。この不一致を無視すると、階層化方式の末尾GOPの\
          長さがヘッダの主張値から計算され、実際のメディアより短い/長い logoframe を\
-         黙って書いてしまいます（CLAUDE.md 罠3の一般形）。",
+         黙って書いてしまいます。",
         dtvi.frames.len()
     );
 
@@ -1746,7 +1742,7 @@ fn detect_logo_scores_hier(
         "ffmpeg が実際に流したキーフレーム数（{read_keyframe_count}枚）が .dtvi の\
          キーフレーム数（{}枚、キーパケットの frame_number の個数）と一致しません。\
          この不一致を無視して後続の階層化方式に進むと、キーフレームのcorrと\
-         フレーム番号の対応が黙ってずれます（CLAUDE.md 罠3の一般形）。",
+         フレーム番号の対応が黙ってずれます。",
         kf_frame_numbers_u32.len()
     );
     let kf_frame_numbers: Vec<u64> = kf_frame_numbers_u32.iter().map(|&n| u64::from(n)).collect();
@@ -1896,7 +1892,7 @@ fn detect_logo_scores_hier(
                      .dtvi から算出した期待値（{expected_tail_frames}枚 = frame_count\
                      {expected_frame_count} - 開始フレーム{start_frame}）と一致しません。\
                      .dtvi のフレーム数がメディアの実際の値と食い違っている可能性が\
-                     あります（CLAUDE.md 罠3の一般形）。"
+                     あります。"
                 );
             } else {
                 let end_frame_exclusive = gops[end_kf_idx].end;
@@ -2031,7 +2027,7 @@ fn detect_logo_scores_hier(
 /// `start_frame` にあるキーフレームそのものであり、キーフレーム走査
 /// （手順1）で同じキーフレームに対して得た corr と**完全一致**するはず。
 /// 一致しなければシークが意図と違うフレームに着地した可能性があるとして
-/// エラーで停止する（黙って続行しない。CLAUDE.md 罠3の一般形）。
+/// エラーで停止する（黙って続行しない）。
 ///
 /// プロセス（ffmpeg）を起動せずに検証できるよう、
 /// [`detect_logo_scores_hier`] から分離した純粋関数にしている。
@@ -2044,7 +2040,7 @@ fn verify_landing_oracle(
         expected_first == actual_first,
         "部分デコードの着地オラクルに失敗しました（フレーム{start_frame}でシーク、\
          期待するcorr={expected_first:?}、実際のcorr={actual_first:?}）。シークが\
-         意図と違うフレームに着地した可能性があります（CLAUDE.md 罠3の一般形）。"
+         意図と違うフレームに着地した可能性があります。"
     );
     Ok(())
 }
@@ -2779,7 +2775,7 @@ mod tests {
         // 【最重要・レビュー指摘】ffmpeg が .dtvi より少ないキーフレームしか
         // 流さなかった場合。この方向は修正前の実装では `serial` が常に
         // `.dtvi` 側の範囲内に収まるため検出できず、素通りしていた
-        // （CLAUDE.md 罠3: 「本編のフレームを CM 群に混ぜたまま採点され、
+        // （「本編のフレームを CM 群に混ぜたまま採点され、
         // 静かに間違った候補が選ばれる」その現象そのもの）。観測した最大
         // serial=2 → ffmpeg 側3枚しか無いのに、.dtvi 側は5枚ある。
         let err = verify_keyframe_count_matches_dtvi(Some(2), 5)
@@ -3140,8 +3136,8 @@ mod tests {
     #[test]
     fn reused_decode_buffer_matches_direct_learner_feeding_and_replays_frames_unchanged() {
         // 合成フレーム列: 4x2（=8バイト/フレーム）のクロップ済みフレームを
-        // 10枚作る。値がフレームごとに変化する（時間変化する信号、CLAUDE.md
-        // 「フィクスチャの音声は時間変化する信号にしてある」と同じ考え方）よう
+        // 10枚作る。値がフレームごとに変化する（時間変化する信号。フィクスチャの音声を
+        // 定常サイン波にしないのと同じ考え方）よう
         // `bg(t) = 50 + 4*t` を基準に、画素位置ごとのオフセット（`i % 7`、最大6）を
         // 足す。境界内の変動は最大6で `scan::DEFAULT_THRESHOLD`(12) を超えないため、
         // 全フレームが学習に使える（`estimate_frame_background` の単色判定を通る）。

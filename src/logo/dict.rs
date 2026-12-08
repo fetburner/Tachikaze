@@ -35,9 +35,8 @@
 //!
 //! ## なぜ辞書だけ `$XDG_DATA_HOME` を読むのか（`workdir.rs` との対比）
 //!
-//! `src/workdir.rs::default_cache_root` は環境変数を一切読まない方針を取っている
-//! （`docs/architecture.md`「パス解決」節「XDG 由来の環境変数を読まないと決めた
-//! 理由」）。置き場所を決める口を `--cache-dir` の1本に絞ることで、環境変数と
+//! `src/workdir.rs::default_cache_root` は環境変数を一切読まない方針を取っている。
+//! 置き場所を決める口を `--cache-dir` の1本に絞ることで、環境変数と
 //! `--cache-dir` が同時に設定されたときどちらが効くか分からなくなる曖昧さを
 //! 消すためである。
 //!
@@ -429,7 +428,7 @@ pub fn select_candidate(
         // 別の値として受け取っている。ffmpeg 呼び出しと `video_size` の対応は
         // 呼び出し側の責務だが、ここで食い違いを検査しないと `crop_frame` が
         // 誤ったオフセットで画素を切り出し、エラーを出さずに別位置を検出結果と
-        // して返しかねない（CLAUDE.md 罠3の一般形）。
+        // して返しかねない。
         anyhow::ensure!(
             frame.len() == expected_frame_len,
             "stream_keyframes が渡したフレームのバイト数({})が video_size\

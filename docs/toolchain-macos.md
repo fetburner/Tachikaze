@@ -1,7 +1,5 @@
 # 外部ツールの macOS ビルド手順
 
-→ 入口: [overview.md](overview.md)
-
 macOS arm64（Apple Silicon）で**実際にビルド・実行して確認済み**（2026 年 7 月時点）。
 
 ## 結果まとめ
@@ -133,11 +131,11 @@ ln -sf /path/to/IN.mp4 work.mp4
 chapter_exe -v work.mp4 -o scp.txt      # work.mp4.dtvi が作業ディレクトリに作られる
 ```
 
-これは3ツールを直接叩く場合の例。`tachikaze` 経由で使う場合は下記「ビルド後の配置とインストール」の構成にすれば、`JL/JL_標準.txt` のような相対指定は不要になる（`tachikaze` 側が探索する。[architecture.md](architecture.md)「パス解決」節）。
+これは3ツールを直接叩く場合の例。`tachikaze` 経由で使う場合は下記「ビルド後の配置とインストール」の構成にすれば、`JL/JL_標準.txt` のような相対指定は不要になる（`tachikaze` 側が探索する）。
 
 ## ビルド後の配置とインストール
 
-3 ツールと `JL/` は本リポジトリに含まれないため、`tachikaze` 側の `make install`（後述）の対象にはならない。配置先は `tachikaze` 本体の探索仕様（[architecture.md](architecture.md)「パス解決」節）に合わせる。本体は自分でビルドせず、GitHub Releases のビルド済みバイナリでも入れられる（[README](../README.md)「ビルド済みバイナリ」）。
+3 ツールと `JL/` は本リポジトリに含まれないため、`tachikaze` 側の `make install`（後述）の対象にはならない。配置先は `tachikaze` 本体の探索仕様に合わせる。本体は自分でビルドせず、GitHub Releases のビルド済みバイナリでも入れられる（[README](../README.md)「ビルド済みバイナリ」）。
 
 | もの | 配置先 |
 |---|---|

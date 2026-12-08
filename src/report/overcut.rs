@@ -31,8 +31,7 @@ use crate::trim::TrimList;
 
 /// カット区間内でロゴ表示が続いたとみなす最小秒数（以上で [`OvercutReason::Logo`]）。
 ///
-/// **未検証。** 実測の分布を見ていない。値を変えるときはこの doc comment と
-/// `docs/architecture.md`「未解決事項」を同時に直す。
+/// **未検証。** 実測の分布を見ていない。値を変えるときはこの doc comment を直す。
 const LOGO_MIN_SEC: f64 = 5.0;
 
 /// 切りすぎ候補（カットされる区間のうち、本編の可能性を示す材料があるもの）。
