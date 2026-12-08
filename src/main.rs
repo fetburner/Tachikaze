@@ -12,7 +12,7 @@ use tachikaze::commands::{self, ExitOutcome};
 /// 返すだけになり、パイプの片方が落ちたことがプロセス終了に直結しない設計）。
 /// これを戻さないと、`tachikaze analyze IN.mp4 -o - | head -1` のように途中で
 /// パイプが閉じたとき、標準出力への書き込みが `EPIPE` エラーとなり、それを
-/// 包む `std::io::Write` の呼び出しが panic する（CLAUDE.md の罠、`-o -` の
+/// 包む `std::io::Write` の呼び出しが panic する（`-o -` の
 /// 追加とセットで直す必要がある）。UNIX の一般的な CLI と同じ挙動
 /// （SIGPIPE で黙って終了する）に戻すため、起動直後に `SIG_DFL` へ戻す。
 ///

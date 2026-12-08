@@ -31,8 +31,7 @@ pub enum Commands {
     /// `cut` は elst 付き入力と字幕トラック付き入力を明示エラーで拒否する。
     /// このコマンドは両方の回避策(ffmpeg での elst 除去、字幕トラックの
     /// サイドカーへの抽出)を1回の ffmpeg 呼び出しにまとめて行う。出力は入力の
-    /// 隣ではなく、入力ごとの XDG キャッシュディレクトリに書く
-    /// (`docs/architecture.md`「パス解決」節と同じ規則)。
+    /// 隣ではなく、入力ごとの XDG キャッシュディレクトリに書く。
     Prepare(PrepareArgs),
     /// 字幕サイドカー（ASS/SRT）のタイムスタンプを、`cut` が書いた区間マップ
     /// （`--segment-map`）で cut 後のタイムラインへ張り替える。
@@ -170,8 +169,8 @@ pub struct CutArgs {
 
     /// 保持区間の補集合（CM として除去した区間）を、指定したパスへ別ファイルとして
     /// 出力する。検出が当たっているか（CM 側に本編が映り込んでいないか）を目視で
-    /// 確認するための機能（docs/lossless-cut.md「CM 側（除去した区間）を別ファイルに
-    /// 出す」節）。`--snap inward` とは併用できない（保持区間が退化しうるため）。
+    /// 確認するための機能。
+    /// `--snap inward` とは併用できない（保持区間が退化しうるため）。
     #[arg(long = "cm-output")]
     pub cm_output: Option<PathBuf>,
 
@@ -260,7 +259,7 @@ pub struct AutoArgs {
     pub cm_output: Option<PathBuf>,
 
     /// gate が疑わしいと判定しても cut まで進む。gate の判定だけを無視する
-    /// （自己検証1〜8や `.dtvi` 必須は緩めない）。
+    /// （`cut` の自己検証や `.dtvi` 必須は緩めない）。
     #[arg(long = "ignore-gate")]
     pub ignore_gate: bool,
 

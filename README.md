@@ -23,7 +23,7 @@ $ tachikaze auto IN.mp4 -o OUT.mp4
 
 `auto` は `prepare` → `analyze` → gate → `cut` → `remap-subs` を対話なしで実行します。gate が疑わしいと判定した場合は cut せずに終了します（`--ignore-gate` で無視可）。
 
-`analyze`/`auto` はロゴ検出を既定で有効にし、ロゴ矩形も入力から自動推定します。無効化するには `--no-logo` を指定してください（詳細は [docs/architecture.md](docs/architecture.md)「analyze」）。
+`analyze`/`auto` はロゴ検出を既定で有効にし、ロゴ矩形も入力から自動推定します。無効化するには `--no-logo` を指定してください（詳細は [docs/usage.md](docs/usage.md)「ロゴ検出」）。
 
 判断を挟みたい場合:
 
@@ -92,9 +92,9 @@ Apple Silicon の VideoToolbox は実測でソフトウェア経路より約7〜
 
 | ツール | 役割 |
 |---|---|
-| chapter_exe | 無音・シーンチェンジ検出 |
-| join_logo_scp | CM 判定（Trim 生成） |
-| dtvindex | 共通フレーム番号の索引 |
+| [chapter_exe](https://github.com/tobitti0/chapter_exe) | 無音・シーンチェンジ検出 |
+| [join_logo_scp](https://github.com/tobitti0/join_logo_scp) | CM 判定（Trim 生成） |
+| [dtvindex](https://github.com/tobitti0/dtvindex) | 共通フレーム番号の索引 |
 | ffmpeg / ffprobe | prepare・検証など |
 
 - macOS でのビルド手順: [docs/toolchain-macos.md](docs/toolchain-macos.md)
@@ -134,19 +134,18 @@ $ install -m 755 tachikaze-vX.Y.Z-TARGET/tachikaze /usr/local/bin/
 - **映像は H.264**、音声は `mp4-atom` が認識する Codec（代表例 Opus / AAC）
 - GOP をキーフレーム境界に丸めるため、**カット境界あたり平均 2.1〜2.5 秒の CM が残る**（許容する方針）
 - 1 プロセスにつき入力は 1 本
+- `avc3`・QuickTime `.mp3` sample entry・`stsd` の複数エントリ・オープン GOP・映像か音声が 2 本以上の入力は、`cut` が明示エラーで止める
+- edit list（`elst`）と字幕トラックは `prepare` が取り除く（`auto` は自動で実行する）。字幕はサイドカーとして残る
 
-未対応の入力・構成は [docs/architecture.md](docs/architecture.md)「未対応の入力」を参照してください。
+未対応の入力の回避策と、プレイヤー（Kodi など）での既知の問題は [docs/usage.md](docs/usage.md)「未対応の入力」「既知の制限」にあります。
 
 ## ドキュメント
-
-詳細な文書索引は **[docs/overview.md](docs/overview.md)** です。目的別のルーティング表があります。
 
 使う人向け:
 
 | 文書 | 内容 |
 |---|---|
-| [docs/overview.md](docs/overview.md) | 文書索引と重要事実 |
-| [docs/architecture.md](docs/architecture.md) | コマンド構成・パス解決・未対応入力（前半が利用者向け） |
+| [docs/usage.md](docs/usage.md) | 各コマンドの詳細・ファイルの置き場所・exit code・未対応の入力・既知の制限 |
 | [docs/jls-settings.md](docs/jls-settings.md) | CM 検出が外れたときの調整 |
 | [docs/docker.md](docs/docker.md) | Docker で使う方法 |
 | [docs/toolchain-macos.md](docs/toolchain-macos.md) | 外部ツールのビルドとインストール |
@@ -156,14 +155,15 @@ $ install -m 755 tachikaze-vX.Y.Z-TARGET/tachikaze /usr/local/bin/
 | 文書 | 内容 |
 |---|---|
 | [docs/pipeline.md](docs/pipeline.md) | 処理の流れと外部ツールの入出力 |
-| [docs/lossless-cut.md](docs/lossless-cut.md) | ロスレスカットの実装知識 |
 | [docs/mp4-atom.md](docs/mp4-atom.md) | mp4 読み書きの検証済みコードと落とし穴 |
 | [docs/measurements.md](docs/measurements.md) | 実測データ |
+
+文書中の **実測** は実ファイルで確かめた値、**未検証** は推測です。
 
 ## ライセンスと帰属
 
 - **Tachikaze 本体**は [MIT](LICENSE) です（Copyright (c) 2026 Masayuki Mizuno）。
-- **Amatsukaze 本体は移植していません。** Windows API 依存が大きく、アルゴリズムやパイプラインの**参照元・着想源**として扱っています（[docs/overview.md](docs/overview.md)）。
+- **Amatsukaze 本体は移植していません。** Windows API 依存が大きく、アルゴリズムやパイプラインの**参照元・着想源**として扱っています。
 - **ロゴ検出の一部は Amatsukaze 由来の MIT コードを移植しています。**  
   `src/logo/score.rs` / `src/logo/interval.rs` は Amatsukaze の `LogoScan.hpp` 等に基づく移植で、原典どおり MIT（Copyright (c) 2017-2019 Nekopanda）。著作権表示とライセンス文の保持義務に従っています。
 - **ライセンスが不明な delogo 由来のコード（MakKi 氏）は移植していません。** 該当処理は数式から書き下ろしています（詳細は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。

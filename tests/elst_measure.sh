@@ -1,7 +1,7 @@
 #!/bin/bash
 # elst 除去が A/V の相対時刻を保つかを実測するスクリプト（#60）。
 #
-# docs/architecture.md「未対応の入力」の elst の行が謳う回避策
+# `cut` の elst 拒否エラーが案内する回避策
 #   ffmpeg -i IN.mp4 -c copy -use_editlist 0 -movflags +faststart OUT.mp4
 # は「除去後の映像・音声パケットが CRC32 でビット一致する」ことは確認済みだが、
 # それはペイロードのみの確認でタイムスタンプは見ていなかった。このスクリプトは
@@ -14,8 +14,8 @@
 #   4. Opus(dOps の pre-skip)と AAC(elst 依存)で priming の伝わり方が違うこと
 #
 # を実測して表示する。実測結果と方針の記録は docs/measurements.md
-# 「elst 除去と A/V 相対時刻」。CLAUDE.md 罠2(md5 でなく CRC32)・罠4(pts でなく
-# dts で引き当てる)を踏まえた比較を行う。
+# 「elst 除去と A/V 相対時刻」。md5 でなく CRC32 で比べ、音声は pts でなく
+# dts で引き当てる、という前提を踏まえた比較を行う。
 #
 # 使い方:
 #   bash tests/fixtures/gen.sh   # 先にフィクスチャを生成しておく

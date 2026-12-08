@@ -20,7 +20,7 @@ const VIDEO_SIZE: VideoSize = VideoSize {
     width: 640,
     height: 360,
 };
-/// フィクスチャの実フレーム数（CLAUDE.md / 他の E2E テストと同じ値）。
+/// フィクスチャの実フレーム数（他の E2E テストと同じ値）。
 const EXPECTED_FRAME_COUNT: u64 = 599;
 
 /// 映像内に収まる適当なロゴ矩形（左上寄り、64x64）。

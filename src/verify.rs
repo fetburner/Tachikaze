@@ -15,7 +15,7 @@
 //! 4. 1つでも失敗すれば一時ファイルを削除してエラーを返す。すべて通れば
 //!    `std::fs::rename` で `output_path` へ移動する。
 //!
-//! ffprobe によるパケット単位 CRC32 の一致確認（`--verify` 指定時、CLAUDE.md の罠2）は
+//! ffprobe によるパケット単位 CRC32 の一致確認（`--verify` 指定時。md5 ではなくパケット単位の CRC32 で比べる）は
 //! [`verify_with_ffprobe`] / [`cut_verify_and_ffprobe_check`] が担当する。
 //! `cut_and_verify` が `output_path` へ rename した**後**に、ffprobe を使って元ファイルと
 //! 出力ファイルのパケットを突き合わせる。映像は `video_keep`（元ファイルのデコード順
@@ -36,15 +36,15 @@
 //! `DisplayDecodeMap` が `.dtvi` の全行と一致すること」
 //! （[`crate::mp4io::order_map::verify_against_dtvi`]）をもう一度確認する
 //! （[`verify_dtvi_consistency`]）。既存の検証と論理的には重複するが、cut パイプライン
-//! 全体を1箇所で検証する「最後の関門」として、表示順とデコード順の混同（CLAUDE.md の
-//! 罠3、唯一の重大バグ源）を実行時にもう一度確認する意味がある。
+//! 全体を1箇所で検証する「最後の関門」として、表示順とデコード順の混同（唯一の
+//! 重大バグ源）を実行時にもう一度確認する意味がある。
 //!
 //! ## 設計判断2: `.dtvi` は既定で必須
 //!
 //! 検査4（`.dtvi` との突き合わせ）が、表示順とデコード順の混同という唯一の重大バグ源
-//! （CLAUDE.md の罠3）に対する実効的な防御である。`.dtvi` が無いと検査4を一切実行でき
+//! に対する実効的な防御である。`.dtvi` が無いと検査4を一切実行でき
 //! ず、混同があってもエラーを出さずに間違った位置で切られたファイルが出力されてしまう
-//! （CLAUDE.md「静かに壊れる4つの罠」の通り、混同は例外を飛ばさない）。そのため
+//! （混同は例外を飛ばさない）。そのため
 //! [`cut_and_verify`] は `dtvi: None` を早期エラーにする。エラーメッセージには
 //! `tachikaze analyze` を先に実行するよう促す趣旨の文言を含める。`.dtvi` 無しでの実行を
 //! 許容するオプション（例: `--skip-dtvi-check`）は本 issue のスコープ外とし、将来
@@ -86,7 +86,8 @@ pub struct AudioDiffInputs<'a> {
     /// から来ることになるため）。そのため検査5は、元ファイルの映像 `SampleInfo` から
     /// 独立に DTS を計算し直した値（[`verify_written_output`] 内の
     /// `independent_video_segment_source_starts`）と突き合わせる。出力タイムライン上の
-    /// 累積時間ではないことにも注意（docs/lossless-cut.md「実際に起きた誤り」参照）。
+    /// 累積時間ではないことにも注意（回帰テスト: `src/audio.rs` の
+    /// `select_audio_segments_uses_source_position_not_output_cumulative_time`）。
     pub video_segment_source_starts: &'a [u64],
     /// 映像トラックの timescale。
     pub video_timescale: u32,
@@ -303,8 +304,8 @@ fn verify_written_output(
     // 検査5の期待位置は `audio_samples_for_diff.video_segment_source_starts`
     // （実際に `select_audio_segments` へ渡された値）をそのまま信用しない。その値自体が
     // 合成時刻と DTS を取り違えるような系統的な誤りを持っていた場合、同じ値で
-    // 再計算しても必ず一致してしまい検出できない（過去に実際にこれが起きた。
-    // docs/lossless-cut.md「実際に起きた誤り」参照）。そのため元ファイルの映像
+    // 再計算しても必ず一致してしまい検出できない（過去に実際にこれが起きた。DTS ではなく
+    // pts を使い、音声が映像より cts_offset ≈ 67ms 先行した）。そのため元ファイルの映像
     // `SampleInfo` から独立に DTS を計算し直す。
     let independent_source_starts = match audio_segments {
         Some(_) => {
@@ -478,8 +479,8 @@ fn verify_dtvi_consistency(
 /// 検査5（[`verify_audio_segment_positions`]）が `AudioDiffInputs::
 /// video_segment_source_starts` だけを信用してしまうと、その値自体に系統的な誤り
 /// （合成時刻と DTS の取り違えなど）があった場合、同じ値で「期待位置」を再計算しても
-/// 必ず一致してしまい検出できない（過去に実際にこれが起きていた。
-/// docs/lossless-cut.md「実際に起きた誤り」参照）。この関数が返す値を「本当の意味で
+/// 必ず一致してしまい検出できない（過去に実際にこれが起きていた。回帰テストは
+/// `src/commands.rs` の `segment_video_source_starts_returns_dts_not_composition_time`）。この関数が返す値を「本当の意味で
 /// 独立な」正解として検査5で使うことで、その取り違えを検出できるようにする。
 fn independent_video_segment_source_starts(
     snapped_video_ranges: &[SnappedRange],
@@ -532,8 +533,8 @@ fn cumulative_audio_duration(audio_samples: &[SampleInfo], idx: usize) -> u64 {
 /// # なぜこの検査が要るか
 ///
 /// 検査6（音声ドリフトのログ、長さの一致）も `--verify` 指定時のffprobeパケット
-/// 集合比較も、どちらも**中身が別の位置の音声でも通ってしまう**
-/// （docs/lossless-cut.md「実際に起きた誤り」節）。過去に `select_audio_segments` が
+/// 集合比較も、どちらも**中身が別の位置の音声でも通ってしまう**。
+/// 過去に `select_audio_segments` が
 /// 出力タイムライン上の累積時間を起点にしてしまい、出力の音声が常にソースの先頭から
 /// 詰められるバグがあったが、上記2つの検査はどちらもこれを素通りさせた。
 ///
@@ -671,8 +672,7 @@ fn verify_audio_segment_positions(
             "検査5(音声の位置)に失敗: 区間{}の出力先頭音声パケットのソース時刻({actual_source_time:.0}) \
              が dts(区間先頭サンプル)から音声timescaleに変換した目標時刻({target_time:.0})から \
              {error_packets:.2}パケット分ずれています(許容{MAX_ALLOWED_ERROR_PACKETS}パケット)。 \
-             合成時刻(PTS)とDTSを取り違えていないか確認すること \
-             (docs/lossless-cut.md「実際に起きた誤り」参照)",
+             合成時刻(PTS)とDTSを取り違えていないか確認すること",
             i + 1
         );
 
@@ -725,8 +725,7 @@ fn verify_audio_segment_positions(
             output_bytes == expected_bytes,
             "検査5(音声の位置)に失敗: 区間{}の出力の先頭音声パケット(出力インデックス{}, \
              {}バイト)が元ファイルの期待位置(インデックス{}, {}バイト)と一致しません。 \
-             出力の音声が出力タイムライン上の累積時間から詰められていないか確認すること \
-             (docs/lossless-cut.md「実際に起きた誤り」参照)",
+             出力の音声が出力タイムライン上の累積時間から詰められていないか確認すること",
             i + 1,
             output_cursor,
             output_sample.size,
@@ -793,7 +792,7 @@ fn log_audio_drift(
 }
 
 // ---------------------------------------------------------------------
-// ffprobe によるパケット単位 CRC32 の一致確認（`--verify` 指定時、CLAUDE.md の罠2）。
+// ffprobe によるパケット単位 CRC32 の一致確認（`--verify` 指定時。md5 は使わない）。
 // ---------------------------------------------------------------------
 
 /// 映像ストリームの全パケットの CRC32 を、コンテナの格納順
@@ -953,7 +952,7 @@ fn verify_audio_packets_with_ffprobe(
 /// [`cut_and_verify`] が成功した後（`output_path` へ rename 済み）に呼ぶ。
 ///
 /// ffprobe でパケット単位の CRC32 を突き合わせ、不一致なら `output_path` を削除して
-/// エラーを返す（CLAUDE.md 罠2「無劣化の検証にmd5を使わない」の実装）。
+/// エラーを返す（無劣化の検証に md5 を使わない）。
 ///
 /// - 映像: `video_keep` から期待される CRC32 列を組み立て、出力の実際の CRC32 列と
 ///   1対1で比較する。
@@ -1275,8 +1274,7 @@ mod tests {
         // 区間ごとのソース上の絶対DTS(音声パケット選択の起点。src/commands.rs の
         // segment_video_source_starts と同じ計算)。合成時刻(PTS)ではなく DTS を
         // 使う理由、出力タイムライン上の累積時間ではないことは
-        // segment_video_source_starts の doc comment 参照
-        // (docs/lossless-cut.md「実際に起きた誤り」も参照)。
+        // segment_video_source_starts の doc comment 参照。
         let video_segment_source_starts: Vec<u64> = snapped
             .iter()
             .map(|r| {
@@ -1704,7 +1702,7 @@ mod tests {
     }
 
     /// 完了条件: 意図的にずれた `AudioSegment` を渡すと検査5が落ちること
-    /// (docs/lossless-cut.md「実際に起きた誤り」の再現)。
+    /// (出力の累積時間で音声を詰めた過去の誤りの再現)。
     #[test]
     fn verify_audio_segment_positions_detects_shifted_audio_segment() {
         // 元ファイルは成功テストと同じ(5サンプル、各4バイト、値iで埋める)。
@@ -1931,7 +1929,7 @@ mod tests {
     /// 上のテストからのみ、子プロセスとして起動される。`--ignored` を付けているのは
     /// 単体の `cargo test` 実行では走らせず、必ず親経由の隔離された環境で実行するため。
     ///
-    /// ただし `cargo test -- --ignored`（CLAUDE.md が E2E 用に挙げているコマンド）は
+    /// ただし `cargo test -- --ignored`（E2E を回すコマンド）は
     /// このテストも直接実行する。そのときは `PATH` が通っているので本体を走らせると
     /// 必ず落ちる。[`CHILD_MARKER_ENV`] が無ければ隔離環境ではないと判断して
     /// 何もしない（親から起動されたかどうかは、この環境変数だけで判別する）。
