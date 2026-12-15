@@ -5,12 +5,12 @@
 # join_logo_scp で得た trim.avs と、tachikaze cut --video-only の出力) に対して
 # 手動で確認したいときに使う。
 #
-# CLAUDE.md / docs/lossless-cut.md の罠2:
+# 比較方法:
 #   無劣化の検証に md5 を使ってはいけない（h264_mp4toannexb が IDR ごとに SPS/PPS
 #   を再挿入するため、バイト数が一致してもハッシュがずれる）。
 #   → ffprobe -show_data_hash CRC32 でパケット単位に比較する。
 #
-# CLAUDE.md / docs/lossless-cut.md の罠1:
+# 切り出し方:
 #   切り出しはパケット数で行う。時間指定 (ffmpeg -t) は使わない。
 #   → 参照セグメントの生成には -frames:v (厳密にパケット数を数える) を使う。
 #
@@ -24,7 +24,7 @@
 #
 #      SEEK は元ファイルの同期サンプル(キーフレーム)の pts_time（秒、`keyframes`
 #      サブコマンドの出力から拾う）、COUNT はその区間で保持したパケット数
-#      ( E - S、docs/lossless-cut.md の規則どおり)。
+#      ( E - S、cut と同じ規則)。
 #      複数区間を渡すと、それぞれを元ファイルから抜き出して連結したものを
 #      OUT.mp4 の全パケットと突き合わせる。
 #
@@ -38,8 +38,7 @@
 set -euo pipefail
 
 # -ss に加える微小な補正値。浮動小数点誤差でキーフレームの手前へ落ちるのを防ぐ
-# (docs/lossless-cut.md「参考: 検証で通した手順」と同じ値。1フレーム=33.4msに対して
-# 十分小さい)。カットの実装そのものには使わず、あくまで比較対象をffmpegで作るための値。
+# (1フレーム=33.4msに対して十分小さい)。カットの実装そのものには使わず、あくまで比較対象をffmpegで作るための値。
 SEEK_EPSILON="0.005"
 
 usage() {

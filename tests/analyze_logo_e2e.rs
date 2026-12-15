@@ -3,7 +3,7 @@
 //! ## 3ツールを偽装する理由
 //!
 //! `dtvindex` / `chapter_exe` / `join_logo_scp` は実バイナリが無い環境でも
-//! このテストが通る必要がある（CLAUDE.md「テスト」節）。`tests/auto_e2e.rs`
+//! このテストが通る必要がある。`tests/auto_e2e.rs`
 //! と同じ技法（`common::write_executable_script` でシェルスクリプトの偽ツールを
 //! 作り、`PATH` に前置する）を使う。実物が要るのは `ffmpeg`（`make-logo` と
 //! ロゴ検出のフレーム供給に使う、`docs/toolchain-macos.md` の通常の開発依存）
@@ -463,8 +463,7 @@ fn analyze_logo_below_threshold_falls_back_to_no_inlogo_and_matches_omitted_logo
 }
 
 /// 完了条件: `.dtvi` の `frame_count` と読み取ったフレーム数が食い違うと中断する。
-/// この中断は `join_logo_scp` を起動する前に効く（issue #97「罠」の主目的、
-/// CLAUDE.md 罠3）。
+/// この中断は `join_logo_scp` を起動する前に効く（issue #97「罠」の主目的）。
 #[test]
 #[ignore = "tests/fixtures/sample_logo.mp4・sample_logo_train.mp4 と ffmpeg が必要。\
             tests/fixtures/gen.sh を先に実行すること"]

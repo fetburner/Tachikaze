@@ -24,11 +24,11 @@
 //! 見合わなくなったため、`#[derive(Serialize, Deserialize)]` + `serde_json` に
 //! 置き換えた。
 //!
-//! ## 罠4がここにも効く
+//! ## 音声と同じく DTS を基準にする
 //!
 //! [`Segment::source_start_dts`] は **PTS/合成時刻ではなく DTS**。
-//! `crate::commands::segment_video_source_starts` の doc comment に理由がある
-//! （CLAUDE.md の罠4）。ここで pts に戻すと、消費側で字幕が `cts_offset` ぶん先行する。
+//! `crate::commands::segment_video_source_starts` の doc comment に理由がある。
+//! ここで pts に戻すと、消費側で字幕が `cts_offset` ぶん先行する。
 
 use std::fmt;
 use std::fs;

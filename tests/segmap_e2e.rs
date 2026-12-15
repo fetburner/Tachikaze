@@ -210,7 +210,7 @@ fn segment_map_output_start_matches_ffprobe_frame_boundaries() {
     // 完了条件: 区間数とframe_countの合計が保持側の総パケット数(240)と一致する。
     assert_eq!(frame_counts.iter().sum::<u64>(), 240);
 
-    // source_start_dts は DTS(罠4: 合成時刻/PTSではない)。区間1の開始はファイル
+    // source_start_dts は DTS(合成時刻/PTSではない)。区間1の開始はファイル
     // 先頭なので DTS=0。区間2の開始(表示順360)はキーフレームで、このフィクスチャは
     // GOP=120なのでDTSも表示順どおりに揃う(open GOPではない)。
     assert_eq!(source_start_dts[0], 0);
@@ -221,7 +221,7 @@ fn segment_map_output_start_matches_ffprobe_frame_boundaries() {
 
     // 差分(delta)で比較する: `write.rs` は各サンプルの `ctts`(合成時刻オフセット)を
     // ソースの値のまま引き継ぐため(`crate::commands::segment_video_source_starts` の
-    // doc comment、CLAUDE.md 罠4)、ffprobe の pts には出力全体に一律で乗る定数オフセット
+    // doc comment)、ffprobe の pts には出力全体に一律で乗る定数オフセット
     // （このフィクスチャでは実測 +2002 = Bフレーム並べ替え2枚分）が残る。したがって
     // pts の**絶対値**を output_start と直接比較してはいけない。一方 `output_start`
     // は区間ごとの `duration`(再生時間)の累積であり、この一律オフセットは差分を取れば

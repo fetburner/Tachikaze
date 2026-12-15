@@ -1,15 +1,15 @@
 //! ffprobe を起動して CSV 出力を読む処理の共通実装。
 //!
-//! CLAUDE.md の罠2（無劣化の検証に md5 を使わず、ffprobe の `-show_data_hash CRC32`
+//! 無劣化の検証（md5 を使わず、ffprobe の `-show_data_hash CRC32`
 //! でパケット単位に比較する）に関わる `-v error -select_streams X -show_entries Y
 //! -show_data_hash CRC32 -of csv=p=0` という CRC32 クエリの引数列は、無劣化検証を
 //! 行う複数の呼び出し元にほぼ同じ形でコピーされていた。呼び出しごとに微妙に
-//! 引数の順序や有無が変わると罠2の実効性が静かに損なわれるため、
+//! 引数の順序や有無が変わると無劣化検証の実効性が静かに損なわれるため、
 //! `-show_data_hash` を付ける組み立ては [`csv_rows`] の1か所に集約している
 //! （`args.push("-show_data_hash")` を呼ぶのはリポジトリ全体でここだけ）。
 //!
 //! ただし `-show_data_hash` を伴わない一般の CSV クエリ（例: `frame=pts`）まで
-//! すべてここに集約したわけではない。罠2に関わらないため、`tests/` 側の手書きの
+//! すべてここに集約したわけではない。無劣化検証に関わらないため、`tests/` 側の手書きの
 //! 呼び出しがそのまま残っている箇所がある。
 
 use std::path::Path;

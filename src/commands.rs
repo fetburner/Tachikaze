@@ -243,7 +243,7 @@ fn run_make_logo(args: MakeLogoArgs) -> anyhow::Result<()> {
 
 /// `moov` の映像トラックから映像サイズを取り出す。`find_video_track` は `stsd` の
 /// 先頭コーデックが `Avc1` / `Avc3` であることを既に確認しているため、ここでのそれ以外の
-/// 分岐は理論上到達しない（対象素材は映像 H.264 前提、CLAUDE.md「前提」）が、
+/// 分岐は理論上到達しない（対象素材は映像 H.264 前提）が、
 /// パニックにはせず明示エラーにする。
 fn video_size_from_trak(trak: &Trak) -> anyhow::Result<VideoSize> {
     match trak.mdia.minf.stbl.stsd.codecs.first() {
@@ -398,7 +398,7 @@ fn resolve_subs_path(
 /// `-` を出力パスとして受け取ったときに拒否する。mp4・区間マップ・字幕サイドカーは
 /// いずれも seek や事後の rename を伴う書き込みで、標準出力には出せない。
 /// 拒否せずに `fs::write` / `File::create` へそのまま渡すと、`-` という名前の
-/// ファイルをカレントディレクトリに黙って作ってしまう（CLAUDE.md の罠。`analyze -o -`
+/// ファイルをカレントディレクトリに黙って作ってしまう（`analyze -o -`
 /// だけが標準出力を意味する特別扱いで、`commands::run_analyze` が別に処理する）。
 ///
 /// `pub(crate)`: `auto::run` が `cut` と同じ出力先（`output` / `cm_output`）を
@@ -416,8 +416,7 @@ pub(crate) fn reject_dash_output(path: &Path, flag: &str) -> anyhow::Result<()> 
 /// `cut` の `-o` は現在は必須で既定名を持たないが、`remap-subs` を単体で使う
 /// ときの利便性のためにこの規則を残している。この名前にすることで、多くの
 /// プレイヤーが同名の字幕サイドカーを自動的に読み込める形にする。出力は
-/// 入力の隣に置く（`docs/architecture.md`「パス解決」節の「出力」分類と同じ扱い。
-/// キャッシュではなく成果物）。
+/// 入力の隣に置く（キャッシュではなく成果物なので）。
 ///
 /// `auto` は入力の stem ではなく `-o` の stem から字幕サイドカーを導出するため
 /// （`src/auto.rs::subs_sidecar_path`）、この関数は使わない。
@@ -456,7 +455,7 @@ fn run_analyze(cache_dir: Option<PathBuf>, args: AnalyzeArgs) -> anyhow::Result<
 
     // `-o -` は標準出力を意味するため、`-` という名前のファイルを作ってしまわない
     // よう、`analyze::AnalyzeConfig::output` には渡さない（キャッシュにだけ書かせ、
-    // 生の内容は `AnalyzeOutput::raw_trim` から直接標準出力へ書く。CLAUDE.md の罠）。
+    // 生の内容は `AnalyzeOutput::raw_trim` から直接標準出力へ書く）。
     let to_stdout = output.as_deref() == Some(Path::new("-"));
     let explicit_output = if to_stdout { None } else { output.clone() };
 
@@ -548,7 +547,7 @@ pub(crate) fn fps_from_dtvi(dtvi: &dtvi::Dtvi) -> f64 {
 ///
 /// この分離は `auto`（`src/auto.rs`）が `cut` と同じ処理（`--cm-output` の
 /// 自己検証8・保持側/CM側の atomic rename・区間マップの書き出しを含む）を複製せずに
-/// 再利用するために導入した（CLAUDE.md「analyze/cut のロジックを複製しない」）。
+/// 再利用するために導入した。
 /// `run_cut` 自体は `pub` にせず（CLI のオプション構成は変えたくない）、
 /// [`execute_cut`] / [`CutParams`] / [`CutOutcome`] を `pub(crate)` にして
 /// 同一クレート内の `auto` から呼べるようにした。この変更で `cut` サブコマンド自体の
@@ -637,7 +636,7 @@ pub(crate) fn execute_cut(params: CutParams) -> anyhow::Result<CutOutcome> {
     } = params;
 
     // mp4 / 区間マップは seek が要るため stdout には出せない。`-` を渡すと
-    // `-` という名前のファイルを黙って作ってしまう（CLAUDE.md の罠）ため、
+    // `-` という名前のファイルを黙って作ってしまうため、
     // 出力になり得る全パスで明示的に拒否する。
     reject_dash_output(&output, "-o/--output")?;
     if let Some(path) = &cm_output {
@@ -658,8 +657,7 @@ pub(crate) fn execute_cut(params: CutParams) -> anyhow::Result<CutOutcome> {
 
     // `--snap inward` は保持区間を退化させうる（終端が開始より前になる）。その場合
     // 「保持区間の補集合をそのまま区間リストとして使える」という complement_ranges の
-    // 前提（区間が昇順・非重複）が崩れ、CM側の区間の順序も壊れる
-    // （docs/lossless-cut.md「CM 側（除去した区間）を別ファイルに出す」節）。
+    // 前提（区間が昇順・非重複）が崩れ、CM側の区間の順序も壊れる。
     // 実害が出る前に、ここで明示エラーにして止める。`auto::run` は「既定で
     // --cm-output 相当を付ける」という auto 固有の文脈に沿った、より分かりやすい
     // メッセージで同じ組み合わせを事前に弾く（`auto.rs` の doc comment参照）ため、
@@ -775,7 +773,7 @@ pub(crate) fn execute_cut(params: CutParams) -> anyhow::Result<CutOutcome> {
             let complement = plan::complement_ranges(&snapped, total_frames);
             let cm_keep = plan::keep_list(&complement, &map.order)?;
 
-            // 自己検証8（docs/architecture.md「自己検証」節）: 保持側とCM側の映像フレーム
+            // 自己検証8（`verify_mutual_exclusivity`）: 保持側とCM側の映像フレーム
             // 数の合計 == 総フレーム数、かつ DecodeIdx の集合が互いに素であることを、
             // どちらの出力もまだ書き出していない時点（純粋な計算結果の比較のみ）で確認する。
             // ここで先に確認しておくことで、失敗時にどちらの出力ファイルも一切作られない
@@ -853,7 +851,7 @@ pub(crate) fn execute_cut(params: CutParams) -> anyhow::Result<CutOutcome> {
 /// - 未指定なら、`analyze` が使うのと同じキャッシュパス規則
 ///   （[`workdir::cached_dtvi_path`]）から `work.mp4.dtvi` を探す。直前に
 ///   同じ入力・同じ `--cache-dir` で `analyze` を実行していればそのまま見つかる。
-/// - どちらの経路でも見つからない場合は、検証を省略せず停止する（罠3:
+/// - どちらの経路でも見つからない場合は、検証を省略せず停止する（表示順とデコード順の混同を防ぐ:
 ///   オープン GOP 判定と自己検証4に `.dtvi` が必須なため。`.dtvi` が無い
 ///   まま処理を続けると間違った位置で切っても例外が飛ばない）。`analyze`
 ///   を実行するコマンド例を添えたエラーにする。
@@ -1001,7 +999,7 @@ struct CutRunOutput {
     video_segment_source_starts: Vec<u64>,
 }
 
-/// 自己検証8（docs/architecture.md「自己検証」節）: `--cm-output` 指定時、保持側とCM側で
+/// 自己検証8: `--cm-output` 指定時、保持側とCM側で
 /// 次の2点を assert する。
 ///
 /// - 映像フレーム数の合計が入力の総フレーム数と一致する
@@ -1058,8 +1056,7 @@ fn sibling_pending_path(path: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// cut 完了時の結果表示。保持側/CM側で見出しと区間数のラベルだけを変える
-/// （`docs/architecture.md`「コマンド構成」節の表示例参照）。
+/// cut 完了時の結果表示。保持側/CM側で見出しと区間数のラベルだけを変える。
 ///
 /// `pub(crate)`: `auto::run` が `cut` と同じ完了表示を再利用するため。
 pub(crate) fn print_cut_report(
@@ -1122,7 +1119,7 @@ fn clear_stale_cached_segment_map(cache_dir: Option<&Path>, input: &Path) {
 /// （`segmap.rs`）を書き出す。
 ///
 /// マップは analyze の中間物（`.dtvi` / `trim.avs` / `detail.jls`）と同じ分類の
-/// 再生成できるキャッシュ（docs/architecture.md「パス解決」節）。書き込みに失敗しても
+/// 再生成できるキャッシュ。書き込みに失敗しても
 /// 既に検証済みの mp4（呼び出し元で既に rename 済み）を破棄する理由にはしないため、
 /// ここでは `anyhow::Result` を返さず、失敗時は警告を出すだけにする（次にここを触る
 /// 人へ: `.ok()` で握りつぶさず、警告だけは必ず出すこと）。
@@ -1423,7 +1420,7 @@ mod tests {
         fs::remove_dir_all(&cache_root).ok();
     }
 
-    /// CLAUDE.md の罠4: `segment_video_source_starts`（区間マップの `source_start_dts`
+    /// 音声と区間マップはソース上の DTS から引く: `segment_video_source_starts`（区間マップの `source_start_dts`
     /// の元データ）は合成時刻（PTS 相当、`dts + cts_offset`）ではなく DTS を返す
     /// ことを、`cts_offset` を持つ合成データで固定する。
     ///
@@ -1492,7 +1489,7 @@ mod tests {
         assert_eq!(starts, vec![2000]);
 
         // 合成時刻(PTS相当) は dts + cts_offset = 2000 + (-1000) = 1000 であり、
-        // DTS(2000) とは異なる。ここで合成時刻(1000)を返すと罠4のずれが起きる。
-        assert_ne!(starts[0], 1000, "合成時刻(PTS相当)を返してはいけない(罠4)");
+        // DTS(2000) とは異なる。ここで合成時刻(1000)を返すと音声が映像より先行する。
+        assert_ne!(starts[0], 1000, "合成時刻(PTS相当)を返してはいけない");
     }
 }

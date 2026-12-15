@@ -33,14 +33,14 @@ use tachikaze::plan;
 use tachikaze::trim::TrimList;
 
 /// `-ss` によるキーフレーム seek が浮動小数点誤差で1フレーム手前に落ちるのを防ぐための
-/// 補正値。docs/lossless-cut.md「参考: 検証で通した手順」と同じ値（1フレーム=33.4msに
+/// 補正値（1フレーム=33.4msに
 /// 対して十分小さい）。カットの実装（パケット数ベース）とは無関係で、あくまで
 /// 「比較対象を作るための ffmpeg -ss」の精度を上げるためだけに使う。
 const SEEK_EPSILON_SECS: f64 = 0.005;
 
 /// `path` の映像ストリームのパケット CRC32 一覧をファイル(=デコード)順に取得する。
 ///
-/// CLAUDE.md の罠2 / docs/lossless-cut.md「無劣化の検証に md5 を使ってはいけない」節:
+/// 無劣化の検証に md5 を使わない（`tests/lint.rs` の `verification_does_not_use_md5`）:
 /// Annex B 変換した ES の md5 比較は誤り（`h264_mp4toannexb` が IDR ごとに SPS/PPS を
 /// 再挿入するため）。ここでは mp4 コンテナのパケットをそのまま比較するので該当しないが、
 /// 念のため同じ `-show_data_hash CRC32` の手法を使う。
@@ -137,7 +137,7 @@ fn frame_pts_in_display_order(path: &Path) -> Vec<i64> {
 /// パケット分を `-c copy` で抜き出し、その映像パケット CRC32 一覧を返す。
 ///
 /// **`-frames:v` を使う（`-t` は使わない）。** `-frames:v` は厳密にパケット数を数えるので
-/// 決定的（CLAUDE.md の罠1 / docs/lossless-cut.md「切り出しはパケット数で行う」節）。
+/// 決定的（時間指定ではなくパケット数で切る）。
 fn extract_reference_crc32(
     fixture: &Path,
     tmp_dir: &Path,
@@ -172,7 +172,7 @@ fn extract_reference_crc32(
 }
 
 /// 1つの保持区間内で、表示順のフレーム間隔が一定であることを確認する
-/// （欠落があると間隔が飛び飛びになる。docs/lossless-cut.md の穴の実例と同種の検査）。
+/// （欠落があると間隔が飛び飛びになる。`-t` で切って pts 2520, 2521 が欠けた実例と同種の検査）。
 fn assert_no_gaps_within_range(pts_in_range: &[i64], range_index: usize) {
     if pts_in_range.len() < 2 {
         return;
@@ -514,7 +514,7 @@ fn cm_output_packet_counts_sum_to_input_total_and_sets_are_disjoint() {
 }
 
 /// 完了条件: `--snap inward --cm-output` はエラーで落ちる
-/// （docs/lossless-cut.md「CM 側（除去した区間）を別ファイルに出す」節: inward スナップ
+/// （inward スナップ
 /// では保持区間が退化しうり、補集合の順序も壊れるため併用を拒否する設計）。
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]

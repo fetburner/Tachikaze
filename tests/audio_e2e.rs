@@ -2,7 +2,7 @@
 //!
 //! 映像と違い、音声は境界パケットの選択が実装によって変わりうるため、出力を
 //! 「列」として入力と比較すること（`assert_eq!(got, want)` のような完全一致）は
-//! できない。代わりに docs/lossless-cut.md「正しい方法」節が示す通り、
+//! できない。代わりに
 //! **出力の全パケットが入力に存在するか**を集合比較で確認する:
 //!
 //! ```console
@@ -102,8 +102,7 @@ fn describe_diff(diff: &[&str]) -> String {
 /// # 【最重要】区間ごとの「ソース上の絶対開始時刻」から引き直す
 ///
 /// 過去の実装は「出力タイムライン上の累積映像時間」を起点にしており、2区間目以降の
-/// 音声が常にソースの先頭側へ先行するバグがあった
-/// （docs/lossless-cut.md「実際に起きた誤り」節）。この再実装がそのバグを見逃さない
+/// 音声が常にソースの先頭側へ先行するバグがあった。この再実装がそのバグを見逃さない
 /// よう、`video_segment_source_starts`（各区間のソース上の絶対開始時刻）を別途受け取り、
 /// 区間ごとに毎回そこから独立に目標時刻を計算する（出力の累積時間は一切使わない）。
 ///
@@ -356,7 +355,7 @@ mod pure_logic_tests {
     }
 
     /// 【最重要】区間ごとの音声は「出力の累積時間」ではなく「その区間のソース上の
-    /// 絶対開始時刻」から選ばれること（docs/lossless-cut.md「実際に起きた誤り」の
+    /// 絶対開始時刻」から選ばれること（出力の累積時間で音声を詰めた過去の誤りの
     /// 回帰テスト）。`src/audio.rs` の同名テストと同じ考え方を、本ファイルの独立した
     /// 再実装で確認する。
     ///
@@ -468,8 +467,8 @@ fn ffprobe_video_pts(path: &Path) -> Vec<i64> {
 /// # なぜ pts ではなく dts が要るか
 ///
 /// 区間のソース上の絶対開始時刻として使うべきなのは合成時刻（pts 相当）ではなく
-/// **DTS** である（`src/commands.rs::segment_video_source_starts` の doc comment、
-/// CLAUDE.md「静かに壊れる4つの罠」参照）。過去に `expected_video_segments`
+/// **DTS** である（`src/commands.rs::segment_video_source_starts` の doc comment
+/// 参照）。過去に `expected_video_segments`
 /// （このテストファイルのオラクル）が `ffprobe_video_pts`（合成時刻）をそのまま
 /// 区間開始時刻として使っており、実装本体（`src/commands.rs`）が合成時刻を使う
 /// バグと**同じ間違いを踏んでいた**ため、テストとバグが「合意」してしまい検出でき
@@ -616,8 +615,7 @@ fn ffprobe_wrapper_round_trips_on_real_fixture() {
 
 // --- 実際に cut を実行する e2e テスト ---
 
-/// フィクスチャ (`tests/fixtures/sample.mp4`, GOP=120 固定, 30000/1001fps, docs/lossless-cut.md
-/// 前提と同じ) に対する Trim リスト。
+/// フィクスチャ (`tests/fixtures/sample.mp4`, GOP=120 固定, 30000/1001fps) に対する Trim リスト。
 ///
 /// **キーフレーム境界からわざとずらした値**を使う（#15 の補足）。フィクスチャの
 /// キーフレームは表示順 0 / 120 / 240 / 360 / 480 なので、`Snap::Outward`（既定）で
@@ -680,8 +678,7 @@ fn run_cut(label: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 ///
 /// `video_segment_source_starts` は `SNAPPED_START_DISPLAY_FRAMES` の各表示フレームの
 /// 実測 **dts**（`ffprobe_video_dts`）を使う。合成時刻（pts）ではない
-/// （`src/commands.rs::segment_video_source_starts` の doc comment、CLAUDE.md
-/// 「静かに壊れる4つの罠」参照）。
+/// （`src/commands.rs::segment_video_source_starts` の doc comment 参照）。
 ///
 /// 過去はここで `ffprobe_video_pts`（合成時刻）を使っており、実装本体
 /// （`src/commands.rs`）が合成時刻を区間開始時刻として使うバグと**まったく同じ
@@ -737,6 +734,31 @@ fn expected_video_segments(fixture: &Path) -> (Vec<u64>, Vec<u64>, u32) {
         video_segment_source_starts,
         video_timescale,
     )
+}
+
+/// フィクスチャの音声が時間変化していること（`tests/fixtures/gen.sh` の `aevalsrc`）。
+/// 定常サイン波にするとコーデックによって音声パケットが同一バイト列になり、
+/// 音声の位置ずれ（ソース上の DTS とは別の位置から引く誤り）を検出するこのファイルのテストが、失敗せずに効かなくなる。
+#[test]
+#[ignore = "tests/fixtures/sample.mp4 と ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn fixture_audio_packets_are_not_repeated() {
+    if common::skip_if_missing("ffprobe") {
+        return;
+    }
+    for path in [common::fixture_path(), common::aac_fixture_path()] {
+        if common::skip_if_fixture_missing_at(&path) {
+            return;
+        }
+        let crcs = ffprobe_audio_crc_ordered(&path);
+        let head = &crcs[..crcs.len().min(50)];
+        let distinct: HashSet<&String> = head.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            head.len(),
+            "{} の音声パケットに同一バイト列がある。音声を時間変化する信号に戻すこと",
+            path.display()
+        );
+    }
 }
 
 /// 完了条件:
@@ -807,8 +829,8 @@ fn cut_audio_is_bitwise_copy_and_matches_expected_count() {
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
-/// 【最重要】自己検証の検査5（`docs/architecture.md`「自己検証」の
-/// 検査5）に対応する e2e テスト: 出力の**各区間の先頭音声パケット**の CRC32 が、
+/// 【最重要】自己検証の検査5（`src/verify.rs` の
+/// `verify_audio_segment_positions`）に対応する e2e テスト: 出力の**各区間の先頭音声パケット**の CRC32 が、
 /// 元ファイルの**その区間のソース上の絶対開始時刻**付近のパケットの CRC32 と
 /// 一致すること。
 ///
@@ -820,8 +842,7 @@ fn cut_audio_is_bitwise_copy_and_matches_expected_count() {
 ///
 /// このテストが無いと、`cut_audio_is_bitwise_copy_and_matches_expected_count`
 /// （集合比較 + パケット数一致 + dts単調増加）が通っても、実際には
-/// 「出力の音声が常にソースの先頭から詰められている」バグ
-/// （docs/lossless-cut.md「実際に起きた誤り」参照）を見逃す。実際にそれが起きていた。
+/// 「出力の音声が常にソースの先頭から詰められている」バグを見逃す。実際にそれが起きていた。
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn cut_audio_segments_start_from_correct_source_position() {
@@ -980,7 +1001,7 @@ fn output_video_and_audio_first_packet_stay_in_av_sync_with_source() {
             "区間{}: 元ファイルの(映像pts-音声pts)={src_av_offset_sec:.6}s に対し \
              出力の(映像pts-音声pts)={out_av_offset_sec:.6}s で、{drift_sec:.6}s \
              (許容{tolerance_sec:.6}s)ずれている。音声が映像より先行/遅延していないか \
-             確認すること(docs/lossless-cut.md「実際に起きた誤り」参照)",
+             確認すること",
             seg_idx + 1
         );
 
@@ -1062,7 +1083,7 @@ fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
         out_audio_packet += seg_len;
     }
 
-    // 区間ごとに元と出力の「映像 pts - 音声 pts」を比較する（罠4の独立検査）。
+    // 区間ごとに元と出力の「映像 pts - 音声 pts」を比較する（音声を pts で引く誤りの独立検査）。
     let src_video_pts = ffprobe_video_pts(&fixture);
     let out_video_pts = ffprobe_video_pts(&out_path);
     let src_audio_pts = ffprobe_audio_pts(&fixture);

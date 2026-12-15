@@ -6,8 +6,8 @@
 //!
 //! **判定材料は `analyze` の成果物（`TrimList` / `JlsEntry` の列 / [`Dtvi`]）だけに
 //! 限る。mp4 は一切読まない**（`Moov` を引数に取らない）。読むと解析側が mp4 の
-//! 読み込みに依存してしまい、`docs/architecture.md`「モジュール構成」の
-//! 「解析側（analyze）は mp4 の読み込みに依存しない」という性質を崩す。
+//! 読み込みに依存してしまい、キーフレーム位置を `.dtvi` から取ることで保っている
+//! 解析とカットの分離が崩れる（`tests/lint.rs` の `analysis_side_does_not_read_mp4`）。
 //! 総フレーム数は `.dtvi` の `frames.len()` から取る。
 //!
 //! `auto` を使わない人間も同じ情報を見られるよう、`analyze --report` の末尾に
@@ -28,7 +28,7 @@
 //! （＝解析が実質何もしていない）ことが明らかな2つだけ。保持率や格子誤差は
 //! まだ閾値の実測的裏付けがない。根拠のない閾値で止めると `--ignore-gate`
 //! （`auto` に実装済み、`src/auto.rs::AutoConfig::ignore_gate`）を常用させることになり、
-//! gate 自体が無意味になる（CLAUDE.md「静かに壊れる罠」と同種の失敗）。まず値を
+//! gate 自体が無意味になる（エラーを出さずに検査が効かなくなる）。まず値を
 //! 出すだけにして、実運用で分布を見てから「止める」判定に昇格させる方針にしている。
 //!
 //! 指標は合成スコアにせず、常にすべて独立した値として出す。合成すると、
@@ -61,8 +61,7 @@ pub(crate) const CM_BLOCK_GRID_ERROR_THRESHOLD_FRAMES: i32 = 5;
 /// gate の判定結果。全指標の値と、そのうち「止める」判定に使ったものを持つ。
 ///
 /// 止めない場合でも全フィールドに実際の値が入る。何を見て通したかが残らないと、
-/// 後で見逃しが発覚したときに閾値の妥当性を検証できない
-/// （CLAUDE.md「その測定で何を見ていなかったかを併記する」と同じ理由）。
+/// 後で見逃しが発覚したときに閾値の妥当性を検証できない。
 #[derive(Debug, Clone, PartialEq)]
 pub struct GateVerdict {
     /// 見逃し候補の一覧（[`crate::report::missed::find_missed_candidates`] の戻り値そのもの）。
@@ -246,8 +245,9 @@ mod tests {
         }
     }
 
-    /// `docs/jls-settings.md`「既知の失敗モード」＝ファイル C の実測値
-    /// （`src/report/missed.rs` のテストと同じデータ）。
+    /// `docs/jls-settings.md`「既知の失敗モード」のファイル C をもとにした仮想入力
+    /// （`src/report/missed.rs` のテストと同じデータ）。見逃したブロックを独立した `.jls`
+    /// エントリに分けてある。実物では単一の `:L` エントリの内部にあり、検出されない。
     fn file_c_trim_and_jls() -> (TrimList, Vec<JlsEntry>) {
         let trim_input = "Trim(0,53591) ++ Trim(57189,70974) ++ Trim(74571,86858) \
              ++ Trim(90455,99999)";

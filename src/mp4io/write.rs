@@ -3,9 +3,10 @@
 //! `moov` を `clone()` し、トラックごとのサンプル表
 //! (`stsz`/`stts`/`ctts`/`stss`/`stsc`/`stco`)だけを keep リストに合わせて
 //! 差し替える。Codec 構造は直接編集しないが、書き出し時に sample entry を再 encode するため
-//! 元の `stsd` バイト列は保持されない（docs/architecture.md「stsd sample entry の再 encode による情報欠落」）。
+//! 元の `stsd` バイト列は保持されない（`mp4-atom` が子 box の順序・`esds` の長さ表現・sound description の版を
+//! 正規化し、未知の子 box を捨てる。対策は元のバイト列をそのままコピーする方針で決定済み）。
 //! コーデック固有の知識は不要で、サンプルはただのバイト列として元ファイルから読み出して
-//! `mdat` に詰め直す（検証済みコード: docs/mp4-atom.md「書き出し」）。
+//! `mdat` に詰め直す。
 //!
 //! レイアウトは `ftyp` → `mdat` → `moov` の順。`moov` を最後に置くことで、
 //! `mdat` に書き終えた時点でオフセットが確定してから `stco` を書ける
@@ -40,7 +41,7 @@ const MDAT_LARGESIZE_HEADER_LEN: u64 = 16;
 ///
 /// `write_mp4` 本体から純粋関数として切り出してあるのは、実際に4GB超の
 /// ファイルを作らずに `co64`/largesize の分岐を unit test できるようにする
-/// ため(docs/mp4-atom.md「本実装で直すべき点」3番)。
+/// ため(`stco` 固定だと 4GB 超で破綻する)。
 #[derive(Debug)]
 struct MdatLayout {
     /// `mdat` ヘッダの長さ(8 または 16)。
@@ -122,8 +123,8 @@ fn write_mdat_header(
 
 /// `kept` の `duration` 列をランレングス圧縮して `stts` のエントリ列にする。
 ///
-/// 1サンプル1エントリだと10万サンプルで `stts` が800KBになる
-/// (docs/mp4-atom.md「本実装で直すべき点」)。固定フレームレートの映像・音声では
+/// 1サンプル1エントリだと10万サンプルで `stts` が800KBになる。
+/// 固定フレームレートの映像・音声では
 /// 同じ `duration` が連続するため、連続区間をまとめれば大幅に小さくなる。
 fn run_length_encode_stts(kept: &[SampleInfo]) -> Vec<SttsEntry> {
     let mut entries: Vec<SttsEntry> = Vec::new();
@@ -181,7 +182,7 @@ struct Chunk {
 /// 1トラックの `kept` サンプル列を、`duration` の累積が `timescale`
 /// (≒1秒)を超えるたびに切ってチャンク列にする。
 ///
-/// docs/mp4-atom.md「本実装で直すべき点」: トラックごとに1チャンクだと
+/// トラックごとに1チャンクだと
 /// `mdat` が「映像全部→音声全部」の順になりプレイヤが大きくシークするため、
 /// 1秒程度でチャンクを切ってトラック間でインターリーブする土台になる。
 /// 最後に閾値未満で余ったサンプルは1つの短いチャンクにまとめる。
@@ -843,7 +844,7 @@ mod tests {
 
     /// `ffprobe -show_data_hash CRC32` でパケット単位のハッシュを取得する。
     ///
-    /// CLAUDE.md の罠2: 無劣化の検証に md5 を使わない
+    /// 無劣化の検証に md5 を使わない
     /// (`h264_mp4toannexb` が IDR ごとに SPS/PPS を再挿入しバイト数一致でも
     /// ハッシュがずれるため)。ここでは mp4 コンテナのパケットをそのまま
     /// 比較するので、この罠には該当しない(そもそも再エンコードしていない)。

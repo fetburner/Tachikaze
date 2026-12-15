@@ -23,7 +23,7 @@
 //!    減らす）、範囲ごとに `frames::decode_frame_range_luma_frames`（末尾GOPを
 //!    含む範囲だけ `frames::decode_from_seek_until_eof_luma_frames`）で部分
 //!    デコードし、先頭フレームの corr が手順2の同じキーフレームの corr と
-//!    完全一致することを検査（着地オラクル、CLAUDE.md 罠3の一般形）した上で
+//!    完全一致することを検査（着地オラクル）した上で
 //!    [`RefinedRange`] を作る
 //! 7. [`assemble_full_scores`] で全長の `(f32, f32)` 列を組み立て、無改造の
 //!    `logo::interval::write_result` に通す
@@ -213,8 +213,7 @@ pub(crate) struct RefinedRange {
 ///
 /// - まず「直前のキーフレームの corr をホールド」で全体を埋める。
 ///   `kf_frame_numbers[0] == 0`（先頭フレームは常にキーフレーム）を前提にする。
-///   クローズド GOP でシーンチェンジ由来の IDR が無い本ツールの前提
-///   （CLAUDE.md「前提」節）と整合する。
+///   クローズド GOP でシーンチェンジ由来の IDR が無い本ツールの前提と整合する。
 /// - その後、精緻化した範囲（`refined`）の実測 corr で上書きする。
 ///
 /// # Panics
@@ -222,8 +221,7 @@ pub(crate) struct RefinedRange {
 /// `kf_frame_numbers` が空、`kf_frame_numbers.len() != kf_scores.len()`、
 /// `kf_frame_numbers[0] != 0`、または `refined` の範囲が `total_frames` を
 /// 超える場合。いずれも呼び出し側（`detect_logo_scores_hier`）の前提が
-/// 崩れているバグで、検出結果が静かにずれるより落とす方を選ぶ（CLAUDE.md
-/// 罠3の一般形）。
+/// 崩れているバグで、検出結果が静かにずれるより落とす方を選ぶ。
 pub(crate) fn assemble_full_scores(
     kf_frame_numbers: &[u64],
     kf_scores: &[(f32, f32)],

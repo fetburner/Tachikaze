@@ -1,17 +1,15 @@
 //! `auto` サブコマンド: `prepare` → `analyze` → gate 判定 → `cut`(区間マップ込み) →
 //! `remap-subs` を対話なしで合成する。
 //!
-//! `docs/architecture.md`「モジュール構成」の「`commands.rs` は各モジュールを繋ぐ
-//! 組み立て（アルゴリズムは持たない）」と同じ方針で書く。このモジュール自身も
+//! `commands.rs` と同じく各モジュールを繋ぐ組み立てで、このモジュール自身は
 //! アルゴリズムを持たない: 実際の処理はすべて `prepare::run` / `analyze::run` /
 //! `gate::evaluate` / `commands::execute_cut` / `subtitle::remap_ass` /
 //! `subtitle::remap_srt` に委ねる。
 //!
-//! ## `analyze` / `cut` のロジックを複製しない（CLAUDE.md の罠）
+//! ## `analyze` / `cut` のロジックを複製しない
 //!
 //! - **analyze**: `analyze::run` と `gate::evaluate` はどちらも既に `pub` な純粋関数
-//!   （mp4 を読まない、`docs/architecture.md`「解析側は mp4 の読み込みに依存しない」
-//!   参照）なので、ここから直接呼ぶだけで済む。`commands::run_analyze`（CLI ハンドラ）
+//!   （mp4 を読まない。`tests/lint.rs` の `analysis_side_does_not_read_mp4` が固定）なので、ここから直接呼ぶだけで済む。`commands::run_analyze`（CLI ハンドラ）
 //!   を経由しないのは、あちらは `--report` の表示という `analyze` サブコマンド固有の
 //!   UI 都合を持つのに対し、`auto` は「gate の判定結果を見て cut するかどうかを
 //!   自分で決める」という異なる制御フローを持つため（呼び出し方自体が違う）。
@@ -29,8 +27,8 @@
 //! ファイルが置かれた場合（録画ファイルの再利用・上書きなど）を区別できない。
 //! 短絡を入れるなら「入力の size + mtime がキャッシュ作成時と一致するか」を
 //! 照合する仕組みが前提になるが、そのような照合はまだ無い。実装するとしても
-//! 「古い `.dtvi` を新しい入力に対して誤って使う」という、CLAUDE.md の最優先事項
-//! （静かに壊れる）に直結するリスクを持つ機能なので、要求されていない現時点では
+//! 「古い `.dtvi` を新しい入力に対して誤って使う」という、静かに壊れる誤りに
+//! 直結するリスクを持つ機能なので、要求されていない現時点では
 //! 追加しない。`auto` がキャッシュを使うのは「最終成果物（本編/CM側/字幕）が
 //! 既に存在するか」の判定（後述の `-f`/`--force`）だけであり、これは常に
 //! 実ファイルの存在を直接見るため上記のリスクを持たない。
@@ -63,7 +61,7 @@
 //! ## `--ignore-gate` の範囲
 //!
 //! `--ignore-gate` は gate の「疑わしいので止める」判定だけを無視する。自己検証
-//! （`docs/architecture.md`「自己検証」節の1〜8）や `.dtvi` 必須（CLAUDE.md 罠3）は
+//! （`src/verify.rs` の検査と `--cm-output` 時の自己検証8）や `.dtvi` 必須は
 //! `execute_cut` の内部でそのまま実行される（`auto` はそれらを迂回する経路を
 //! 持たない）。
 //!
@@ -124,7 +122,7 @@ pub struct AutoConfig {
     pub mode: AutoMode,
     /// CM 側の出力先。指定したときだけ CM 側ファイルを出す。
     pub cm_output: Option<PathBuf>,
-    /// gate の判定だけを無視する（`--ignore-gate`。自己検証1〜8 と `.dtvi` 必須は
+    /// gate の判定だけを無視する（`--ignore-gate`。`cut` の自己検証と `.dtvi` 必須は
     /// 緩めない）。
     pub ignore_gate: bool,
     /// 既存の出力があっても上書きする（`-f`/`--force`）。

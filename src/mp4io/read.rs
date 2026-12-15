@@ -1,7 +1,6 @@
 //! mp4 の `moov` を取り出し、映像/音声トラックを識別する読み込み側。
 //!
-//! `mdat` は読み飛ばすため、ファイル全体をメモリに載せずに `moov` だけを取得できる
-//! （検証済みコード: docs/mp4-atom.md「トップレベルから moov を取り出す」）。
+//! `mdat` は読み飛ばすため、ファイル全体をメモリに載せずに `moov` だけを取得できる。
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -62,7 +61,7 @@ pub(crate) fn track_codec(trak: &Trak) -> Option<&Codec> {
 /// `Codec` が音声コーデックかどうかを判定する（音声トラック識別の唯一の基準）。
 ///
 /// カット処理は「ソース上の DTS から最近傍パケットを引き当ててビットコピーする」
-/// だけでコーデックに依存しない（docs/lossless-cut.md「音声の扱い」）。そのため
+/// だけでコーデックに依存しない（音声パケットは連結しても有効なストリームになる）。そのため
 /// 特定コーデックに限定せず、`mp4-atom` 0.17 が `Codec` として認識する音声系を
 /// 音声トラックとして識別する。QuickTime `.mp3` sample entry (`Codec::Mp3`) も音声として
 /// 数えるが、書き戻しで情報を失う懸念があるため cut と prepare は拒否する
@@ -152,8 +151,7 @@ pub struct SampleInfo {
 /// `stbl`（サンプルテーブル）から、デコード順のサンプル一覧を復元する。
 ///
 /// `stsz`/`stsc`/`stco`(or `co64`)/`stts`/`ctts`/`stss` を 1 パスずつ読み、各サンプルの
-/// `(file_offset, size, duration, cts_offset, is_sync)` を組み立てる
-/// （検証済みコード: docs/mp4-atom.md「サンプル表の復元」）。
+/// `(file_offset, size, duration, cts_offset, is_sync)` を組み立てる。
 ///
 /// `stsc` を展開する際、チャンク先頭のオフセットに前サンプルのサイズを積算していく
 /// ことで、各サンプルのオフセットを O(n) で求める（内側ループで毎回積算し直す
@@ -436,7 +434,7 @@ mod tests {
 
         assert!(video_info.timescale > 0);
         assert!(audio_info.timescale > 0);
-        // 映像と音声で timescale は異なる(前提: CLAUDE.md)。
+        // 映像と音声で timescale は異なる(このフィクスチャの前提)。
         assert_ne!(video_info.timescale, audio_info.timescale);
     }
 
