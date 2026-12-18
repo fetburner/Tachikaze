@@ -19,6 +19,16 @@
 //!   B フレームの並べ替えぶんずれた時刻になる。
 //! - **時刻を秒の浮動小数で持ち回さない。** ffmetadata には pts の整数をそのまま書き、丸め誤差を
 //!   持ち込まない。秒に直すのは EDL を書くときだけ（小数点以下3桁）。
+//! - **EDL の秒は ms へ切り捨てる（始端も終端も）。** 四捨五入では、境界のフレームの pts より後の
+//!   時刻が書かれることがある。Kodi は「pts が指定時刻以上の最初のフレーム」を表示するので、
+//!   CM の終端が pts より後になると本編の最初の1フレームが**エラーなしで**見えなくなる
+//!   （Kodi 21.3 で実測。docs/measurements.md「mark の出力とプレイヤーでの着地位置（#217）」）。
+//!   切り捨てた時刻 `t` は `pts - 1ms < t <= pts` を満たし、フレーム間隔（約 33 ms）は 1 ms より
+//!   長いので、「`t` 以上の最初のフレーム」は境界のフレームそのものになる。
+//!   始端（CM の最初のフレーム）も同じ規則で切り捨てる。境界を「その時刻以上の最初のフレーム」と
+//!   読むプレイヤーでは、始端も終端も同じ向きに丸めるのが正しく、始端だけ四捨五入すると CM の
+//!   最初の1フレームが見えることがあるため。ただし始端での Kodi の挙動は測っていない（未検証）。
+//!   浮動小数の誤差で切り捨てが1つ下にずれないよう、`pts * 1000 * num / den` を整数で計算する。
 //! - **時刻系の補正は `markers` の外で行う。** `.dtvi` の時刻系は、その `.dtvi` を作ったファイルに
 //!   elst があるかで決まる。elst 付きの入力と時刻系の違う `.dtvi` の組み合わせは、`run` が
 //!   [`timeline_offset`] で補正量を決めて pts に足してから `markers` に渡す。`markers` は補正を知らない。
@@ -129,9 +139,9 @@ pub fn markers(trim: &TrimList, dtvi: &Dtvi) -> Result<Markers, MarkerError> {
             cm_count += 1;
             // EDL: 3 は commercial break（自動で飛ばし、巻き戻せば見られる）。
             edl.push_str(&format!(
-                "{:.3}\t{:.3}\t3\n",
-                seconds(start, num, den),
-                seconds(end, num, den)
+                "{}\t{}\t3\n",
+                edl_seconds(start, num, den),
+                edl_seconds(end, num, den)
             ));
             "CM"
         } else {
@@ -578,8 +588,14 @@ fn boundary_pts(dtvi: &Dtvi, b: usize) -> Result<i64, MarkerError> {
     })
 }
 
-fn seconds(t: i64, num: i64, den: i64) -> f64 {
-    t as f64 * num as f64 / den as f64
+/// time_base 単位の時刻 `t` を、EDL に書く秒（小数点以下3桁）にする。ms への**切り捨て**
+/// （負の時刻も小さい側へ）。理由はモジュール doc comment「規則」。`num` / `den` は正
+/// （[`time_base`] で検査済み）。i128 で計算するので、実用の pts と time_base では桁あふれしない。
+fn edl_seconds(t: i64, num: i64, den: i64) -> String {
+    let ms = (i128::from(t) * 1000 * i128::from(num)).div_euclid(i128::from(den));
+    let sign = if ms < 0 { "-" } else { "" };
+    let abs = ms.unsigned_abs();
+    format!("{sign}{}.{:03}", abs / 1000, abs % 1000)
 }
 
 #[cfg(test)]
@@ -652,8 +668,68 @@ mod tests {
     #[test]
     fn edl_lists_only_cm_sections_with_seconds() {
         let m = markers(&trim("Trim(1,9)"), &sample()).unwrap();
-        // 1001/30000 = 0.03337 → 0.033、10010/30000 = 0.33367 → 0.334、40040/30000 → 1.335
-        assert_eq!(m.edl, "0.000\t0.033\t3\n0.334\t1.335\t3\n");
+        // ms へ切り捨てる。1001/30000 = 0.03337 → 0.033、10010/30000 = 0.33367 → 0.333、
+        // 40040/30000 = 1.33467 → 1.334（四捨五入なら 0.334 と 1.335 で、pts より後になる）
+        assert_eq!(m.edl, "0.000\t0.033\t3\n0.333\t1.334\t3\n");
+    }
+
+    /// EDL の各時刻 `t` が、境界のフレームの pts に対して `pts - 1ms < t <= pts` を満たす。
+    /// Kodi は `t` 以上の最初のフレームを表示するので、`t` が pts より後だと境界のフレームを
+    /// 飛び越す（#226）。pts は ms の端数を持つ（1001/30000 刻み）表示順のフレームから引き、
+    /// 表示順とデコード順が食い違う境界（表示順 3 はデコード順 1 など）を含める。
+    #[test]
+    fn edl_times_are_at_or_before_boundary_pts_within_one_ms() {
+        let dtvi = sample();
+        // CM の終端（= 本編の先頭）は表示順 3・14・27、始端（= 本編の直後）は 10・21・34。
+        let m = markers(&trim("Trim(3,9) ++ Trim(14,20) ++ Trim(27,33)"), &dtvi).unwrap();
+        let boundaries = [0usize, 3, 10, 14, 21, 27, 34, 40];
+        let written: Vec<&str> = m
+            .edl
+            .lines()
+            .flat_map(|line| line.split('\t').take(2))
+            .collect();
+        assert_eq!(written.len(), boundaries.len(), "EDL: {}", m.edl);
+        assert_ne!(
+            dtvi.frames[3].sample_number,
+            DecodeIdx(3),
+            "表示順とデコード順が食い違う境界を含めるはず"
+        );
+
+        let mut fractional = 0;
+        for (&b, text) in boundaries.iter().zip(&written) {
+            let pts = boundary_pts(&dtvi, b).unwrap();
+            // time_base 1/30000 で、t[ms] / 1000 <= pts / 30000 ⇔ t * 30 <= pts。
+            let (sec, frac) = text.split_once('.').expect("小数点がある");
+            assert_eq!(frac.len(), 3, "小数点以下3桁: {text}");
+            let t_ms: i64 = sec.parse::<i64>().unwrap() * 1000 + frac.parse::<i64>().unwrap();
+            assert!(
+                t_ms * 30 <= pts,
+                "境界 {b}: EDL {text} が pts {pts}/30000 より後"
+            );
+            assert!(
+                pts - t_ms * 30 < 30,
+                "境界 {b}: EDL {text} が pts {pts}/30000 より 1ms 以上前"
+            );
+            if pts % 30 != 0 {
+                fractional += 1;
+            }
+        }
+        assert!(fractional >= 5, "ms の端数を持つ境界を複数含めるはず");
+    }
+
+    #[test]
+    fn edl_seconds_floor_to_milliseconds() {
+        // 819.151667 s（#226 で Kodi が +1 フレームに着地した境界）は 819.152 ではなく 819.151。
+        assert_eq!(edl_seconds(24_574_550, 1, 30_000), "819.151");
+        // 275.742133 s は四捨五入でも切り捨てでも 275.742。
+        assert_eq!(edl_seconds(8_272_264, 1, 30_000), "275.742");
+        assert_eq!(edl_seconds(0, 1, 30_000), "0.000");
+        assert_eq!(edl_seconds(30_000, 1, 30_000), "1.000");
+        assert_eq!(edl_seconds(29_999, 1, 30_000), "0.999");
+        // 負の時刻も小さい側へ切り捨てる（-0.0333 s → -0.034）。
+        assert_eq!(edl_seconds(-1001, 1, 30_000), "-0.034");
+        // num が 1 でない time_base。1001/30000 単位の 3 は 0.1001 s → 0.100。
+        assert_eq!(edl_seconds(3, 1001, 30_000), "0.100");
     }
 
     #[test]
