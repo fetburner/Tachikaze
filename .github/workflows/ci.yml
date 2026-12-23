@@ -33,7 +33,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: reviewdog/action-actionlint@63472f129a96809089d4399247e62e489ab2d3ec  # v1.85.1
+      - uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5  # v1.85.3
         with:
           # github-pr-review は PR がないと指摘を処理せずに成功で終わるため、push では Actions の注釈を使う。
           reporter: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-annotations' }}
