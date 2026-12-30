@@ -95,11 +95,15 @@ pub fn is_audio_codec(codec: &Codec) -> bool {
     )
 }
 
-/// H.264 の映像 sample entry（Avc1 / Avc3）かどうかを判定する。
+/// 映像トラックとして扱う Codec かどうかを判定する（H.264 の Avc1 / Avc3、H.265 の Hvc1 / Hev1）。
 ///
-/// `Avc3` は映像として識別するが、ロスレスカットでは未対応のため別途拒否する。
+/// `Avc3` / `Hev1` は映像として識別するが、ロスレスカットでは未対応のため
+/// `support::check_no_unsupported_codecs` が別途拒否する。
 pub fn is_video_codec(codec: &Codec) -> bool {
-    matches!(codec, Codec::Avc1(_) | Codec::Avc3(_))
+    matches!(
+        codec,
+        Codec::Avc1(_) | Codec::Avc3(_) | Codec::Hvc1(_) | Codec::Hev1(_)
+    )
 }
 
 /// トラックの `mdhd` から timescale を取り出す。
@@ -109,7 +113,7 @@ fn track_info(trak: &Trak) -> TrackInfo {
     }
 }
 
-/// `moov` から映像トラック（`Codec::Avc1` / `Codec::Avc3`）を 1 本だけ見つける。
+/// `moov` から映像トラック（[`is_video_codec`] が真になる Codec）を 1 本だけ見つける。
 ///
 /// 複数本存在する場合は最初に見つかったものを返す（対象素材は映像 1 本を想定）。
 pub fn find_video_track(moov: &Moov) -> Option<(&Trak, TrackInfo)> {
@@ -459,15 +463,14 @@ mod tests {
         assert!(find_audio_track(&moov).is_none());
     }
 
-    #[test]
-    fn find_video_track_recognizes_avc3() {
-        let moov = Moov {
+    fn moov_with_codec(codec: Codec) -> Moov {
+        Moov {
             trak: vec![Trak {
                 mdia: mp4_atom::Mdia {
                     minf: mp4_atom::Minf {
                         stbl: mp4_atom::Stbl {
                             stsd: mp4_atom::Stsd {
-                                codecs: vec![Codec::Avc3(mp4_atom::Avc3::default())],
+                                codecs: vec![codec],
                             },
                             ..Default::default()
                         },
@@ -478,8 +481,38 @@ mod tests {
                 ..Default::default()
             }],
             ..Default::default()
-        };
-        assert!(find_video_track(&moov).is_some());
+        }
+    }
+
+    #[test]
+    fn video_codecs_are_recognized_as_video_only() {
+        for codec in [
+            Codec::Avc1(mp4_atom::Avc1::default()),
+            Codec::Avc3(mp4_atom::Avc3::default()),
+            Codec::Hvc1(mp4_atom::Hvc1::default()),
+            Codec::Hev1(mp4_atom::Hev1::default()),
+        ] {
+            assert!(is_video_codec(&codec), "{codec:?}");
+            assert!(!is_audio_codec(&codec), "{codec:?}");
+            let moov = moov_with_codec(codec);
+            assert!(find_video_track(&moov).is_some());
+            assert!(find_audio_track(&moov).is_none());
+        }
+    }
+
+    #[test]
+    fn other_codecs_are_not_recognized_as_video() {
+        for codec in [
+            Codec::Mp3(mp4_atom::Mp3 {
+                audio: dummy_audio(),
+            }),
+            Codec::Tx3g(mp4_atom::Tx3g::default()),
+            Codec::Av01(mp4_atom::Av01::default()),
+            Codec::Unknown(mp4_atom::FourCC::new(b"zzzz"), Vec::new()),
+        ] {
+            assert!(!is_video_codec(&codec), "{codec:?}");
+            assert!(find_video_track(&moov_with_codec(codec)).is_none());
+        }
     }
 
     // --- 音声 Codec 判定の一般化 ---

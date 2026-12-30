@@ -7,7 +7,7 @@
 //!
 //! # 複数トラックの扱い(黙って1本目だけを残さない)
 //!
-//! `run()` は `read_moov` の直後に `check_no_unsupported_codecs` を呼び、`avc3` と
+//! `run()` は `read_moov` の直後に `check_no_unsupported_codecs` を呼び、`avc3` / `hev1` と
 //! QuickTime `.mp3` sample entry を拒否する。
 //! 続けてトラック数を確認する。ffmpeg へ渡すコマンドは `-map 0:v:0 -map 0:a:0` 固定であり、
 //! 映像2本以上・音声2本以上の入力(二重音声放送など)でも黙って1本目だけを
@@ -436,8 +436,8 @@ pub fn run(
 mod tests {
     use super::*;
     use mp4_atom::{
-        Avc1, Avc3, Dops, Edts, Elst, ElstEntry, Mdia, Minf, Opus, PlainText, Stbl, Stsd, Trak,
-        Tx3g, VttC, Wvtt,
+        Avc1, Avc3, Dops, Edts, Elst, ElstEntry, Hev1, Hvc1, Mdia, Minf, Opus, PlainText, Stbl,
+        Stsd, Trak, Tx3g, VttC, Wvtt,
     };
 
     fn trak_with_codec(codec: Codec) -> Trak {
@@ -505,13 +505,19 @@ mod tests {
     }
 
     #[test]
-    fn track_counts_recognizes_avc3_as_video_not_subtitle() {
-        let moov = Moov {
-            trak: vec![trak_with_codec(Codec::Avc3(Avc3::default())), audio_trak()],
-            ..Default::default()
-        };
-        assert_eq!(track_counts(&moov), (1, 1, 0));
-        assert_eq!(inspect_moov(&moov).subtitle, None);
+    fn track_counts_recognizes_other_video_codecs_as_video_not_subtitle() {
+        for codec in [
+            Codec::Avc3(Avc3::default()),
+            Codec::Hvc1(Hvc1::default()),
+            Codec::Hev1(Hev1::default()),
+        ] {
+            let moov = Moov {
+                trak: vec![trak_with_codec(codec), audio_trak()],
+                ..Default::default()
+            };
+            assert_eq!(track_counts(&moov), (1, 1, 0));
+            assert_eq!(inspect_moov(&moov).subtitle, None);
+        }
     }
 
     #[test]
