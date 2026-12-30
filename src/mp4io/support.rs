@@ -8,6 +8,7 @@
 //! 検出する構成:
 //!
 //! - `avc3` — サンプル内の SPS/PPS が変わりうるため、`stsd` の生バイトを保持してもカットは未対応
+//! - `hev1` — `avc3` と同じ理由（サンプル内の VPS/SPS/PPS が変わりうる）。H.265 は `hvc1` だけを通す
 //! - QuickTime `.mp3` sample entry — sample entry の再 encode で情報を失いうる
 //! - `elst`(edit list)の存在 — サンプルを削った後にタイムラインが整合する
 //!   とは限らない
@@ -99,8 +100,9 @@ pub fn check_supported(moov: &Moov, dtvi: Option<&Dtvi>) -> Result<(), Unsupport
     Ok(())
 }
 
-/// `avc3` と QuickTime `.mp3` sample entry を拒否する。`avc3` はサンプル内 SPS/PPS が
-/// 変わりうるため、`stsd` の生バイト列を保持してもカットの安全性は確認できない。
+/// `avc3` / `hev1` と QuickTime `.mp3` sample entry を拒否する。`avc3` / `hev1` はサンプル内の
+/// パラメータセットが変わりうるため、`stsd` の生バイト列を保持してもカットの安全性は確認できない
+/// （変更を運ぶサンプルが CM 側に落ちると、以降が正しくデコードできなくなる）。
 /// `.mp3` sample entry は version / 子 box を保持できない懸念がある。
 /// `cut` と `prepare` はこの共通判定を通し、同じ理由・メッセージを使う。
 pub(crate) fn check_no_unsupported_codecs(moov: &Moov) -> Result<(), UnsupportedInput> {
@@ -110,6 +112,13 @@ pub(crate) fn check_no_unsupported_codecs(moov: &Moov) -> Result<(), Unsupported
                 return Err(UnsupportedInput::with_suggestion(
                     "avc3 は未対応です。サンプル内の SPS/PPS が変わりうるため、ロスレスカットの前提が\
                      崩れる可能性があります。処理を中止しました。",
+                    "再エンコードしない安全な回避策は未確認です。",
+                ));
+            }
+            Some(Codec::Hev1(_)) => {
+                return Err(UnsupportedInput::with_suggestion(
+                    "hev1 は未対応です。サンプル内の VPS/SPS/PPS が変わりうるため、ロスレスカットの前提が\
+                     崩れる可能性があります。処理を中止しました（H.265 で対応するのは hvc1 のみです）。",
                     "再エンコードしない安全な回避策は未確認です。",
                 ));
             }
@@ -244,8 +253,8 @@ mod tests {
     use crate::order::{DecodeIdx, DisplayIdx};
     use mp4_atom::esds::{DecoderConfig, DecoderSpecific, EsDescriptor, SLConfig};
     use mp4_atom::{
-        Audio, Avc1, Avc3, Dops, Edts, Elst, ElstEntry, Esds, Mdia, Minf, Mp4a, Opus, Stbl, Stsd,
-        Trak,
+        Audio, Avc1, Avc3, Dops, Edts, Elst, ElstEntry, Esds, Hev1, Hvc1, Mdia, Minf, Mp4a, Opus,
+        Stbl, Stsd, Trak,
     };
     use std::collections::HashMap;
     use std::path::Path;
@@ -493,6 +502,37 @@ mod tests {
         let err = check_supported(&moov, Some(&closed_gop_dtvi())).unwrap_err();
         assert!(err.reason.contains("avc3 は未対応です"));
         assert!(err.reason.contains("SPS/PPS"));
+    }
+
+    #[test]
+    fn accepts_hvc1_with_closed_gop() {
+        let mut moov = valid_moov();
+        moov.trak[0] = trak_with_codecs(vec![Codec::Hvc1(Hvc1::default())]);
+
+        assert!(check_supported(&moov, Some(&closed_gop_dtvi())).is_ok());
+    }
+
+    #[test]
+    fn rejects_hvc1_with_open_gop() {
+        let mut moov = valid_moov();
+        moov.trak[0] = trak_with_codecs(vec![Codec::Hvc1(Hvc1::default())]);
+        // H.265 のオープン GOP は leading_frame_count が 0 のままで、こちらだけが立つ（#117）。
+        let mut dtvi = closed_gop_dtvi();
+        dtvi.frames[0].flags |= FLAG_REQUIRES_EARLIER_RAP;
+
+        let err = check_supported(&moov, Some(&dtvi)).unwrap_err();
+        assert!(err.reason.contains("オープン GOP"));
+    }
+
+    #[test]
+    fn rejects_hev1_with_explicit_unsupported_reason() {
+        let mut moov = valid_moov();
+        moov.trak[0] = trak_with_codecs(vec![Codec::Hev1(Hev1::default())]);
+
+        assert!(check_track_counts(&moov).is_ok());
+        let err = check_supported(&moov, Some(&closed_gop_dtvi())).unwrap_err();
+        assert!(err.reason.contains("hev1 は未対応です"));
+        assert!(err.reason.contains("VPS/SPS/PPS"));
     }
 
     #[test]
