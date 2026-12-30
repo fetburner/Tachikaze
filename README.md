@@ -131,10 +131,10 @@ $ install -m 755 tachikaze-vX.Y.Z-TARGET/tachikaze /usr/local/bin/
 ## 既知の制限
 
 - 動作確認済みの環境は **macOS（Apple Silicon）と Linux（arm64、Docker）**。Windows は未対応
-- **映像は H.264**、音声は `mp4-atom` が認識する Codec（代表例 Opus / AAC）
+- **映像は H.264（`avc1`）と H.265（`hvc1`）**で、クローズド GOP のものだけ。音声は `mp4-atom` が認識する Codec（代表例 Opus / AAC）
 - GOP をキーフレーム境界に丸めるため、**カット境界あたり平均 2.1〜2.5 秒の CM が残る**（許容する方針）
 - 1 プロセスにつき入力は 1 本
-- `avc3`・QuickTime `.mp3` sample entry・`stsd` の複数エントリ・オープン GOP・映像か音声が 2 本以上の入力は、`cut` が明示エラーで止める
+- `avc3`・`hev1`・QuickTime `.mp3` sample entry・`stsd` の複数エントリ・オープン GOP・映像か音声が 2 本以上の入力は、`cut` が明示エラーで止める
 - edit list（`elst`）と字幕トラックは `prepare` が取り除く（`auto` は自動で実行する）。字幕はサイドカーとして残る
 
 未対応の入力の回避策と、プレイヤー（Kodi など）での既知の問題は [docs/usage.md](docs/usage.md)「未対応の入力」「既知の制限」にあります。

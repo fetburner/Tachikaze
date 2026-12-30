@@ -2,7 +2,7 @@
 
 → 選定理由: [tech-stack.md](tech-stack.md)
 
-mp4 の読み書きコードを書くときはこの文書を読む。**検証は主に実ファイル（H.264 + Opus / AAC）で行った。** 実装は `src/mp4io/`（`read.rs` / `write.rs` / `order_map.rs` / `support.rs`）にある。手順と入力検証は各関数の doc comment とテストが正。
+mp4 の読み書きコードを書くときはこの文書を読む。**検証は主に実ファイル（H.264 + Opus / AAC）で行った。** H.265 は [measurements.md](measurements.md)「映像コーデック別の検証状況」を参照。実装は `src/mp4io/`（`read.rs` / `write.rs` / `order_map.rs` / `support.rs`）にある。手順と入力検証は各関数の doc comment とテストが正。
 
 ## なぜこのクレートか
 
@@ -10,6 +10,12 @@ mp4 の読み書きコードを書くときはこの文書を読む。**検証�
 
 - 未知の sample entry は `Codec::Unknown(FourCC, Vec<u8>)` で本体を保持するが、0.17 でも encode 時に `UnknownCodec` エラーになる（`stsd/mod.rs`）
 - 未知アトムは `Any::Unknown(FourCC, Vec<u8>)` で不透明なバイト列として保持する
+
+### 映像トラックとして扱う Codec
+
+判定は `src/mp4io/read.rs::is_video_codec` の allowlist が唯一の基準（`Avc1` / `Avc3` / `Hvc1` / `Hev1`）。このうち `cut` と `prepare` が通すのは `Avc1` と `Hvc1` だけで、`Avc3` と `Hev1` は `src/mp4io/support.rs::check_no_unsupported_codecs` が理由を添えて拒否する。サンプル内のパラメータセットが途中で変わりうるためである。
+
+コーデックを問わず、入力はクローズド GOP に限る（`src/mp4io/support.rs::check_closed_gop`）。どこまで実際に確かめたかは [measurements.md](measurements.md)「映像コーデック別の検証状況」。
 
 ### 音声トラックとして扱う Codec
 
