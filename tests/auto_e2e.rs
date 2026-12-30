@@ -81,8 +81,8 @@ fn make_tmp_dir(label: &str) -> PathBuf {
 /// 戻り値は `PATH` に前置するビンディレクトリ（呼び出し側が [`common::prepend_path`] で
 /// 使う）。
 ///
-/// - `dtvindex`: `-o` の次の引数へ、本物のフィクスチャ用に実測済みの
-///   `tests/data/sample.dtvi` をそのままコピーする。これにより `cut` の
+/// - `dtvindex`: `-o` の次の引数へ、本物のフィクスチャ用に実測済みの `dtvi_src`
+///   （`tests/data/sample.dtvi` など）をそのままコピーする。これにより `cut` の
 ///   自己検証（`.dtvi` とサンプル表の突き合わせ）まで本物として通せる。
 /// - `chapter_exe`: `-o` の次の引数へダミーの `scp.txt` を書く（中身は偽物の
 ///   `join_logo_scp` しか読まないので内容は問わない）。
@@ -95,15 +95,10 @@ fn make_tmp_dir(label: &str) -> PathBuf {
 /// 置く。`tools::default_jl_command_file` が `join_logo_scp` の実体パス
 /// （`resolve_tool` が canonicalize 済みで返す）から `../../share/...` を1段で
 /// 導出するため（`src/tools.rs` の doc comment参照）、追加の環境変数は不要。
-fn setup_fake_analyze_tools(tmp_dir: &Path) -> PathBuf {
+fn setup_fake_analyze_tools(tmp_dir: &Path, dtvi_src: &Path) -> PathBuf {
     // ヘッダ行 + 総フレームを覆う単一の `:L` 行（`:CM` 無し）。
     let detail_jls = "開始 終了 秒数 誤差 ロゴ秒 ラベル\n0 598 20 0 0 :L\n";
-    setup_fake_tools_with(
-        tmp_dir,
-        &common::dtvi_path(),
-        FULL_SUCCESS_TRIM_AVS_CONTENT,
-        detail_jls,
-    )
+    setup_fake_tools_with(tmp_dir, dtvi_src, FULL_SUCCESS_TRIM_AVS_CONTENT, detail_jls)
 }
 
 /// [`setup_fake_analyze_tools`] の一般化。`dtvindex` が書く `.dtvi` の元ファイル、
@@ -201,7 +196,28 @@ fn ffprobe_available() -> bool {
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と tests/data/sample.dtvi、ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn auto_completes_full_pipeline_with_fake_tools() {
-    if common::skip_if_fixture_missing() {
+    assert_auto_completes_full_pipeline(
+        &common::fixture_path(),
+        &common::dtvi_path(),
+        "full-success",
+    );
+}
+
+/// 同じ完走を H.265（`hvc1`）で確認する。gate の停止と exit code 3 はコーデックに依らない
+/// ため、H.264 のテスト（[`auto_ignore_gate_overrides_gate_stop_but_gate_alone_stops_without_it`]）
+/// だけで見る。
+#[test]
+#[ignore = "tests/fixtures/sample_hevc.mp4 と tests/data/sample_hevc.dtvi、ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn auto_completes_full_pipeline_for_hevc_with_fake_tools() {
+    assert_auto_completes_full_pipeline(
+        &common::hevc_fixture_path(),
+        &common::hevc_dtvi_path(),
+        "full-success-hevc",
+    );
+}
+
+fn assert_auto_completes_full_pipeline(fixture: &Path, dtvi: &Path, label: &str) {
+    if common::skip_if_fixture_missing_at(fixture) {
         return;
     }
     if !ffprobe_available() {
@@ -209,11 +225,11 @@ fn auto_completes_full_pipeline_with_fake_tools() {
         return;
     }
 
-    let tmp_dir = make_tmp_dir("full-success");
+    let tmp_dir = make_tmp_dir(label);
     let input = tmp_dir.join("IN.mp4");
-    std::fs::copy(common::fixture_path(), &input).expect("フィクスチャをコピーできること");
+    std::fs::copy(fixture, &input).expect("フィクスチャをコピーできること");
 
-    let bin_dir = setup_fake_analyze_tools(&tmp_dir);
+    let bin_dir = setup_fake_analyze_tools(&tmp_dir, dtvi);
     let cache_root = tmp_dir.join("cache");
     let out_path = tmp_dir.join("OUT.mp4");
     let cm_path = tmp_dir.join("OUT_CM.mp4");
@@ -453,7 +469,7 @@ fn analyze_and_cut_support_dash_for_stdout_and_stdin() {
     let tmp_dir = make_tmp_dir("dash-stdio");
     let input = tmp_dir.join("IN.mp4");
     std::fs::copy(common::fixture_path(), &input).expect("フィクスチャをコピーできること");
-    let bin_dir = setup_fake_analyze_tools(&tmp_dir);
+    let bin_dir = setup_fake_analyze_tools(&tmp_dir, &common::dtvi_path());
 
     // `analyze -o -`: trim.avs を標準出力に書く。
     let stdout_run = Command::new(env!("CARGO_BIN_EXE_tachikaze"))

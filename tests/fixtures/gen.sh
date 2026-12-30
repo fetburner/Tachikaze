@@ -4,11 +4,13 @@
 # 実際の録画ファイルはリポジトリに入れられないため、対象素材と同じ映像条件
 # (H.264, フレームレート 30000/1001, GOP 120フレーム固定・シーンチェンジ由来の
 # IDRなし・オープンGOPなし)を持つ小さな mp4 を、音声コーデック別に合成する。
+# H.265 は映像コーデックだけを替えた1本を作る。
 #
 # 生成物:
 #   sample.mp4           H.264 + Opus（既存 E2E 用、elst なし）
 #   sample_aac.mp4       H.264 + AAC / Mp4a（#42 非 Opus E2E 用、elst なし）
 #   sample_flac.mp4      H.264 + FLAC（#47 追加 Codec smoke E2E 用、elst なし）
+#   sample_hevc.mp4      H.265（hvc1）+ Opus（#119 H.265 E2E 用、elst なし）
 #   sample_elst.mp4      H.264 + Opus（#60 elst 実測用。ffmpeg 既定で elst あり）
 #   sample_elst_aac.mp4  H.264 + AAC（#60 elst 実測用。ffmpeg 既定で elst あり）
 #   sample_logo.mp4       H.264 + Opus（#97 analyze --logo E2E 用。半透明の枠を
@@ -64,6 +66,28 @@ generate_fixture sample_aac.mp4 aac no-elst -b:a 128k
 generate_fixture sample_flac.mp4 flac no-elst
 generate_fixture sample_elst.mp4 libopus keep-elst -b:a 96k
 generate_fixture sample_elst_aac.mp4 aac keep-elst -b:a 128k
+
+# sample_hevc.mp4: H.265 の E2E 用。サイズ・フレームレート・長さ・GOP・音声は sample.mp4 と
+# 同じにし、フレーム数（599）とキーフレームの位置（表示順 0/120/240/360/480）を揃える。
+#
+# - open-gop=0 は必須。x265 は既定でオープン GOP になり、cut が拒否する
+# - b-adapt=0 で B フレームの枚数を固定する。既定（b-adapt=2）では並べ替え方を画の内容から
+#   決めるため、x265 の版によって `.dtvi` のフレーム順が変わりうる
+# - `-tag:v hvc1` が要る。ffmpeg の既定は hev1 で、cut は hev1 を拒否する
+#
+# クローズド GOP であることは `dtvindex build` の出力で確かめる。フレーム行の flags（8列目）に
+# 0x02（leading）と 0x20（requires_earlier_rap）が1つも無ければよい。H.265 のオープン GOP は
+# leading_frame_count が 0 のままなので、そちらだけでは判定できない
+# （docs/measurements.md「H.265（HEVC）入力」）。
+ffmpeg -y \
+  -f lavfi -i "testsrc2=size=640x360:rate=30000/1001" \
+  -f lavfi -i "aevalsrc=0.5*sin(2*PI*(200+400*t)*t):s=48000" \
+  -t 20 -shortest \
+  -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 \
+  -x265-params keyint=120:min-keyint=120:scenecut=0:bframes=2:b-adapt=0:open-gop=0 \
+  -c:a libopus -b:a 96k \
+  -use_editlist 0 \
+  sample_hevc.mp4
 
 # sample_logo.mp4 / sample_logo_train.mp4: analyze --logo の E2E
 # （#97、tests/analyze_logo_e2e.rs）専用。sample.mp4 系とは映像条件を独立させて

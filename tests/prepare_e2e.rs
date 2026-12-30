@@ -45,17 +45,16 @@ fn make_cache_dir(label: &str) -> PathBuf {
     make_scratch_dir(&format!("cache-{label}"))
 }
 
-/// `sample_aac.mp4` を `-c copy` で remux すると、ffmpeg が AAC の priming
+/// `src` を `-c copy` で remux すると、ffmpeg が音声の priming
 /// (エンコーダ遅延)を補正する `elst` を既定で付与することがある
 /// (`tests/fixtures/gen.sh` の `-use_editlist 0` コメント参照。あちらは
 /// フィクスチャ自身が拒否されないよう明示的に外している)。ここでは逆に、
 /// `-use_editlist 0` を付けずに remux することで意図的に elst 付き mp4 を作る。
-fn make_elst_fixture(dir: &Path) -> PathBuf {
-    let src = common::aac_fixture_path();
+fn make_elst_fixture(src: &Path, dir: &Path) -> PathBuf {
     let out = dir.join("IN_elst.mp4");
     let status = Command::new("ffmpeg")
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
-        .arg(&src)
+        .arg(src)
         .args(["-c", "copy"])
         .arg(&out)
         .status()
@@ -125,15 +124,25 @@ fn dir_entries(dir: &Path) -> Vec<PathBuf> {
 #[test]
 #[ignore = "tests/fixtures/sample_aac.mp4 と ffmpeg が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn prepare_strips_edit_list_and_result_is_accepted_by_check_supported() {
-    if common::skip_if_fixture_missing_at(&common::aac_fixture_path())
-        || common::skip_if_missing("ffmpeg")
-    {
+    assert_prepare_strips_edit_list(&common::aac_fixture_path(), "elst");
+}
+
+/// 同じ検査を H.265（`hvc1`）で行う。`check_supported` は `hev1` を先に拒否するので、
+/// remux で `hvc1` が `hev1` に変わっていないことも確かめられる。
+#[test]
+#[ignore = "tests/fixtures/sample_hevc.mp4 と ffmpeg が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn prepare_strips_edit_list_from_hevc_and_keeps_hvc1() {
+    assert_prepare_strips_edit_list(&common::hevc_fixture_path(), "elst-hevc");
+}
+
+fn assert_prepare_strips_edit_list(fixture: &Path, label: &str) {
+    if common::skip_if_fixture_missing_at(fixture) || common::skip_if_missing("ffmpeg") {
         return;
     }
 
-    let dir = make_scratch_dir("elst");
-    let input = make_elst_fixture(&dir);
-    let cache_dir = make_cache_dir("elst");
+    let dir = make_scratch_dir(label);
+    let input = make_elst_fixture(fixture, &dir);
+    let cache_dir = make_cache_dir(label);
 
     // 元ファイルには実際に elst が付いていることを確認しておく(前提が崩れて
     // いないか)。
@@ -228,11 +237,20 @@ fn prepare_extracts_subtitle_and_drops_track_from_media() {
 /// 罠: 入力ファイルの隣に何も作られない。
 #[test]
 fn prepare_is_noop_for_plain_fixture_and_creates_nothing_next_to_input() {
-    if common::skip_if_fixture_missing() {
+    assert_prepare_is_noop(common::fixture_path());
+}
+
+/// 同じ検査を H.265（`hvc1`）で行う。
+#[test]
+fn prepare_is_noop_for_plain_hevc_fixture() {
+    assert_prepare_is_noop(common::hevc_fixture_path());
+}
+
+fn assert_prepare_is_noop(fixture: PathBuf) {
+    if common::skip_if_fixture_missing_at(&fixture) {
         return;
     }
 
-    let fixture = common::fixture_path();
     let fixture_dir = fixture
         .parent()
         .expect("フィクスチャに親ディレクトリがあるはず");
@@ -313,7 +331,7 @@ fn prepare_strips_edit_list_with_relative_input_and_relative_cache_dir() {
     let _cwd_guard = CWD_LOCK.lock().unwrap();
 
     let dir = make_scratch_dir("relative-cwd");
-    let input = make_elst_fixture(&dir);
+    let input = make_elst_fixture(&common::aac_fixture_path(), &dir);
     let relative_input = input
         .file_name()
         .expect("入力にファイル名があるはず")

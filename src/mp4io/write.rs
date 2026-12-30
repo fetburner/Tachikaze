@@ -17,11 +17,11 @@ use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use mp4_atom::{
-    Co64, Ctts, CttsEntry, Encode, Ftyp, Moov, Stco, Stsc, StscEntry, Stss, Stsz, StszSamples,
-    Stts, SttsEntry,
+    Co64, Codec, Ctts, CttsEntry, Encode, Ftyp, Moov, Stco, Stsc, StscEntry, Stss, Stsz,
+    StszSamples, Stts, SttsEntry, Trak,
 };
 
-use crate::mp4io::read::{samples, SampleInfo};
+use crate::mp4io::read::{samples, track_codec, SampleInfo};
 use crate::order::DecodeIdx;
 
 /// `mdat` アトムの通常ヘッダ(サイズ4バイト + kind4バイト)の長さ。
@@ -262,6 +262,27 @@ fn resolve_kept_samples(
         .collect()
 }
 
+/// 出力の `ftyp` を組み立てる。`avc1` ブランドは H.264 の映像を含むときだけ入れる
+/// （H.265 の出力に H.264 のブランドを書かない。ffmpeg の mp4 出力と同じ並び）。
+fn output_ftyp<'a>(mut traks: impl Iterator<Item = &'a Trak>) -> Ftyp {
+    let has_h264 = traks.any(|trak| {
+        matches!(
+            track_codec(trak),
+            Some(Codec::Avc1(_)) | Some(Codec::Avc3(_))
+        )
+    });
+    let mut compatible_brands = vec![b"isom".into(), b"iso2".into()];
+    if has_h264 {
+        compatible_brands.push(b"avc1".into());
+    }
+    compatible_brands.push(b"mp41".into());
+    Ftyp {
+        major_brand: b"isom".into(),
+        minor_version: 512,
+        compatible_brands,
+    }
+}
+
 /// mp4 を再エンコードせずに書き出す。
 ///
 /// `keep_per_track` は `moov.trak` と同じ順序・同じ長さの `Vec` で、各要素は
@@ -316,16 +337,7 @@ pub fn write_mp4<P: AsRef<Path>>(
     );
 
     // 1. ftyp を組み立てる(サイズを先に知るため、まずメモリ上でエンコードする)。
-    let ftyp = Ftyp {
-        major_brand: b"isom".into(),
-        minor_version: 512,
-        compatible_brands: vec![
-            b"isom".into(),
-            b"iso2".into(),
-            b"avc1".into(),
-            b"mp41".into(),
-        ],
-    };
+    let ftyp = output_ftyp(included.iter().map(|&ti| &moov.trak[ti]));
     let mut ftyp_buf = Vec::new();
     ftyp.encode(&mut ftyp_buf)?;
 
@@ -586,6 +598,37 @@ mod tests {
         let mut slice = buf.as_slice();
         let decoded = Co64::decode(&mut slice).expect("decode が成功すること");
         assert_eq!(decoded, co64, "co64 のエントリが完全に保持されること");
+    }
+
+    // --- output_ftyp ---
+
+    fn trak_with_codec(codec: Codec) -> Trak {
+        let mut trak = Trak::default();
+        trak.mdia.minf.stbl.stsd.codecs = vec![codec];
+        trak
+    }
+
+    #[test]
+    fn output_ftyp_has_avc1_brand_only_for_h264() {
+        let avc1 = trak_with_codec(Codec::Avc1(Default::default()));
+        let hvc1 = trak_with_codec(Codec::Hvc1(Default::default()));
+        let other = trak_with_codec(Codec::Tx3g(Default::default()));
+
+        let h264 = output_ftyp([&avc1, &other].into_iter());
+        assert_eq!(
+            h264.compatible_brands,
+            vec![
+                b"isom".into(),
+                b"iso2".into(),
+                b"avc1".into(),
+                b"mp41".into()
+            ]
+        );
+        let h265 = output_ftyp([&hvc1, &other].into_iter());
+        assert_eq!(
+            h265.compatible_brands,
+            vec![b"isom".into(), b"iso2".into(), b"mp41".into()]
+        );
     }
 
     // --- write_mp4: フィクスチャを使った統合テスト ---

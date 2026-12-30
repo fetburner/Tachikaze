@@ -241,22 +241,22 @@ fn run_make_logo(args: MakeLogoArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `moov` の映像トラックから映像サイズを取り出す。`find_video_track` は `stsd` の
-/// 先頭コーデックが `Avc1` / `Avc3` であることを既に確認しているため、ここでのそれ以外の
-/// 分岐は理論上到達しない（対象素材は映像 H.264 前提）が、
-/// パニックにはせず明示エラーにする。
+/// `moov` の映像トラックから映像サイズを取り出す。`find_video_track` は `stsd` の先頭が
+/// `mp4io::read::is_video_codec` の真になる Codec であることを確認済みなので、それ以外の
+/// 分岐には到達しない。`Codec` は `#[non_exhaustive]` のため分岐自体は要り、パニックではなく
+/// 明示エラーにする。
 fn video_size_from_trak(trak: &Trak) -> anyhow::Result<VideoSize> {
-    match trak.mdia.minf.stbl.stsd.codecs.first() {
-        Some(Codec::Avc1(avc1)) => Ok(VideoSize {
-            width: avc1.visual.width as u32,
-            height: avc1.visual.height as u32,
-        }),
-        Some(Codec::Avc3(avc3)) => Ok(VideoSize {
-            width: avc3.visual.width as u32,
-            height: avc3.visual.height as u32,
-        }),
-        _ => bail!("映像トラックの Avc1/Avc3 サンプルエントリが見つかりません"),
-    }
+    let visual = match trak.mdia.minf.stbl.stsd.codecs.first() {
+        Some(Codec::Avc1(avc1)) => &avc1.visual,
+        Some(Codec::Avc3(avc3)) => &avc3.visual,
+        Some(Codec::Hvc1(hvc1)) => &hvc1.visual,
+        Some(Codec::Hev1(hev1)) => &hev1.visual,
+        _ => bail!("映像トラックの Avc1/Avc3/Hvc1/Hev1 サンプルエントリが見つかりません"),
+    };
+    Ok(VideoSize {
+        width: visual.width as u32,
+        height: visual.height as u32,
+    })
 }
 
 /// ロゴデータの `name` フィールドの既定値。入力ファイル名（拡張子を除く）を使う
@@ -1305,6 +1305,62 @@ mod tests {
     use std::env;
     use std::process;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    use mp4_atom::{Avc1, Avc3, Hev1, Hvc1, Mdia, Minf, Stbl, Stsd, Tx3g, Visual};
+
+    fn trak_with_codec(codec: Codec) -> Trak {
+        Trak {
+            mdia: Mdia {
+                minf: Minf {
+                    stbl: Stbl {
+                        stsd: Stsd {
+                            codecs: vec![codec],
+                        },
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn video_size_is_read_from_every_video_codec() {
+        let visual = Visual {
+            width: 1440,
+            height: 1080,
+            ..Default::default()
+        };
+        for codec in [
+            Codec::Avc1(Avc1 {
+                visual: visual.clone(),
+                ..Default::default()
+            }),
+            Codec::Avc3(Avc3 {
+                visual: visual.clone(),
+                ..Default::default()
+            }),
+            Codec::Hvc1(Hvc1 {
+                visual: visual.clone(),
+                ..Default::default()
+            }),
+            Codec::Hev1(Hev1 {
+                visual: visual.clone(),
+                ..Default::default()
+            }),
+        ] {
+            assert!(mp4io::read::is_video_codec(&codec), "{codec:?}");
+            let size = video_size_from_trak(&trak_with_codec(codec)).expect("サイズを取れるはず");
+            assert_eq!((size.width, size.height), (1440, 1080));
+        }
+    }
+
+    #[test]
+    fn video_size_of_non_video_codec_is_an_error() {
+        assert!(video_size_from_trak(&trak_with_codec(Codec::Tx3g(Tx3g::default()))).is_err());
+    }
 
     #[test]
     fn reject_dash_output_rejects_bare_dash() {

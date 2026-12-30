@@ -12,7 +12,7 @@ use mp4_atom::{Atom, Codec, Header, Moov, ReadAtom, ReadFrom, Stbl, StszSamples,
 /// トラックごとに異なりうる時間の基準単位。
 ///
 /// 映像と音声で timescale は別々なので、トラックごとに保持する
-/// （前提: 対象素材は H.264 + 音声（Opus / AAC など）で、両者の timescale は一致しない）。
+/// （前提: 対象素材は H.264 / H.265 + 音声（Opus / AAC など）で、両者の timescale は一致しない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrackInfo {
     pub timescale: u32,
