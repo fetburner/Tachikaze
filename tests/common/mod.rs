@@ -46,6 +46,15 @@ pub fn aac_fixture_path() -> PathBuf {
     fixture_path_named("sample_aac.mp4")
 }
 
+/// `tests/fixtures/sample_hevc.mp4`（H.265 / hvc1 + Opus）の絶対パスを返す。
+///
+/// フレーム数とキーフレームの位置は `sample.mp4` と同じだが、B フレームの並べ替え方が違う。
+/// `.dtvi` は [`hevc_dtvi_path`] を使う（`sample.dtvi` は流用できない）。
+#[allow(dead_code)]
+pub fn hevc_fixture_path() -> PathBuf {
+    fixture_path_named("sample_hevc.mp4")
+}
+
 /// `tests/fixtures/sample_logo.mp4`（H.264 + Opus、疑似ロゴを「本編」区間だけに
 /// 合成。#97 `analyze --logo` E2E 用）の絶対パスを返す。
 #[allow(dead_code)]
@@ -101,6 +110,14 @@ pub fn logo_dtvi_path() -> PathBuf {
 #[allow(dead_code)]
 pub fn no_logo_dtvi_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/sample_no_logo.dtvi")
+}
+
+/// `tests/data/sample_hevc.dtvi`（`sample_hevc.mp4` に対する実 `dtvindex build` 出力そのもの、
+/// ヘッダ + 全599フレーム）の絶対パスを返す。`bash tests/fixtures/gen.sh` の後に
+/// `dtvindex build` を実行すれば同じフレーム表を再生成できる。
+#[allow(dead_code)]
+pub fn hevc_dtvi_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/sample_hevc.dtvi")
 }
 
 /// 指定したフィクスチャが存在しない場合に true を返す。

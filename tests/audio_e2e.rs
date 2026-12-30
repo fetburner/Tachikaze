@@ -634,6 +634,16 @@ const SNAPPED_START_DISPLAY_FRAMES: [usize; 2] = [0, 360];
 /// 指定したフィクスチャに対して `tachikaze cut` を実行し、
 /// `(一時ディレクトリ, 出力パス)` を返す。
 fn run_cut_with_fixture(fixture: &Path, label: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    run_cut_with_dtvi(fixture, &common::dtvi_path(), label)
+}
+
+/// [`run_cut_with_fixture`] の `.dtvi` を指定する版（映像の並べ替えが `sample.mp4` と違う
+/// フィクスチャ用）。
+fn run_cut_with_dtvi(
+    fixture: &Path,
+    dtvi: &Path,
+    label: &str,
+) -> (std::path::PathBuf, std::path::PathBuf) {
     let tmp_dir = std::env::temp_dir().join(format!(
         "tachikaze-audio-e2e-{label}-{}",
         std::process::id()
@@ -651,7 +661,7 @@ fn run_cut_with_fixture(fixture: &Path, label: &str) -> (std::path::PathBuf, std
         .arg("-o")
         .arg(&out_path)
         .arg("--dtvi")
-        .arg(common::dtvi_path())
+        .arg(dtvi)
         .arg("--verify")
         .output()
         .expect("tachikaze cut の起動に失敗した");
@@ -1021,34 +1031,69 @@ fn output_video_and_audio_first_packet_stay_in_av_sync_with_source() {
 #[test]
 #[ignore = "tests/fixtures/sample_aac.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
-    let fixture = common::aac_fixture_path();
-    if common::skip_if_fixture_missing_at(&fixture)
+    assert_cut_preserves_audio_and_av_sync(
+        &common::aac_fixture_path(),
+        &common::dtvi_path(),
+        "aac",
+        ("h264", "avc1"),
+        "aac",
+    );
+}
+
+/// #120: H.265（`hvc1`、クローズド GOP）でも、同じ検査が H.264 と同じ規則で通ることを確認する。
+/// 映像パケットの CRC32 は `tests/video_e2e.rs::hevc_video_only_cut_matches_source_packets_by_crc32`。
+#[test]
+#[ignore = "tests/fixtures/sample_hevc.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn hevc_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
+    assert_cut_preserves_audio_and_av_sync(
+        &common::hevc_fixture_path(),
+        &common::hevc_dtvi_path(),
+        "hevc",
+        ("hevc", "hvc1"),
+        "opus",
+    );
+}
+
+/// `fixture` を cut し、出力の Codec・音声パケット・区間先頭の音声位置・A/V の pts 関係が
+/// 元ファイルと合うことを確認する。
+///
+/// `video_codec` は ffprobe の `(codec_name, codec_tag_string)`。
+fn assert_cut_preserves_audio_and_av_sync(
+    fixture: &Path,
+    dtvi: &Path,
+    label: &str,
+    video_codec: (&str, &str),
+    audio_codec: &str,
+) {
+    if common::skip_if_fixture_missing_at(fixture)
         || common::skip_if_missing("ffmpeg")
         || common::skip_if_missing("ffprobe")
     {
         return;
     }
 
-    let (tmp_dir, out_path) = run_cut_with_fixture(&fixture, "aac");
+    let (tmp_dir, out_path) = run_cut_with_dtvi(fixture, dtvi, label);
 
-    // stsd は入力から clone するため、出力の音声 Codec は入力と同じ AAC のまま。
-    let src_codec = ffprobe_scalar_stream_entry(&fixture, "a:0", "stream=codec_name");
-    let out_codec = ffprobe_scalar_stream_entry(&out_path, "a:0", "stream=codec_name");
-    assert_eq!(src_codec, "aac");
-    assert_eq!(out_codec, src_codec);
+    // stsd は入力から clone するため、出力の Codec とサンプルエントリは入力と同じまま。
+    for path in [fixture, out_path.as_path()] {
+        let entry = |stream, name| ffprobe_scalar_stream_entry(path, stream, name);
+        assert_eq!(entry("v:0", "stream=codec_name"), video_codec.0);
+        assert_eq!(entry("v:0", "stream=codec_tag_string"), video_codec.1);
+        assert_eq!(entry("a:0", "stream=codec_name"), audio_codec);
+    }
 
     // 出力の音声パケットはすべて入力に存在する（再エンコードなしのビットコピー）。
-    let src_set = ffprobe_audio_crc_set(&fixture);
+    let src_set = ffprobe_audio_crc_set(fixture);
     let out_set = ffprobe_audio_crc_set(&out_path);
     let diff = packets_only_in_output(&out_set, &src_set);
     assert!(diff.is_empty(), "{}", describe_diff(&diff));
 
     let (video_segment_durations, video_segment_source_starts, video_timescale) =
-        expected_video_segments(&fixture);
-    let audio_timescale: u32 = ffprobe_scalar_stream_entry(&fixture, "a:0", "stream=sample_rate")
+        expected_video_segments(fixture);
+    let audio_timescale: u32 = ffprobe_scalar_stream_entry(fixture, "a:0", "stream=sample_rate")
         .parse()
         .expect("sample_rate が整数としてパースできない");
-    let audio_packet_durations = ffprobe_audio_packet_durations(&fixture);
+    let audio_packet_durations = ffprobe_audio_packet_durations(fixture);
     let expected_ranges = reference_position_based_audio_packet_ranges(
         &video_segment_durations,
         &video_segment_source_starts,
@@ -1067,7 +1112,7 @@ fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
     assert!(is_strictly_increasing(&out_dts));
 
     // 各区間の先頭3パケットをソース上の正しい位置と比較する。
-    let src_crc = ffprobe_audio_crc_ordered(&fixture);
+    let src_crc = ffprobe_audio_crc_ordered(fixture);
     let out_crc = ffprobe_audio_crc_ordered(&out_path);
     let mut out_audio_packet = 0usize;
     for (seg_idx, &(src_start, src_end)) in expected_ranges.iter().enumerate() {
@@ -1076,7 +1121,7 @@ fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
             assert_eq!(
                 out_crc[out_audio_packet + k],
                 src_crc[src_start as usize + k],
-                "AAC 区間{}のパケット{k}がソース位置と一致しない",
+                "{label}: 区間{}のパケット{k}がソース位置と一致しない",
                 seg_idx + 1
             );
         }
@@ -1084,9 +1129,9 @@ fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
     }
 
     // 区間ごとに元と出力の「映像 pts - 音声 pts」を比較する（音声を pts で引く誤りの独立検査）。
-    let src_video_pts = ffprobe_video_pts(&fixture);
+    let src_video_pts = ffprobe_video_pts(fixture);
     let out_video_pts = ffprobe_video_pts(&out_path);
-    let src_audio_pts = ffprobe_audio_pts(&fixture);
+    let src_audio_pts = ffprobe_audio_pts(fixture);
     let out_audio_pts = ffprobe_audio_pts(&out_path);
     let mut out_video_frame = 0usize;
     let mut out_audio_packet = 0usize;
@@ -1103,7 +1148,7 @@ fn aac_cut_is_bitwise_copy_and_preserves_segment_positions_and_av_sync() {
             audio_packet_durations[src_audio_start as usize] as f64 / audio_timescale as f64;
         assert!(
             (src_av_offset - out_av_offset).abs() <= tolerance,
-            "AAC 区間{}のA/V pts関係が保持されていない: src={src_av_offset:.6}s, \
+            "{label}: 区間{}のA/V pts関係が保持されていない: src={src_av_offset:.6}s, \
              out={out_av_offset:.6}s, tolerance={tolerance:.6}s",
             seg_idx + 1
         );

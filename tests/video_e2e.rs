@@ -26,7 +26,7 @@ use std::process::Command;
 
 use tachikaze::cli::Snap;
 use tachikaze::mp4io::order_map::DisplayDecodeMap;
-use tachikaze::mp4io::read::{find_video_track, read_moov, samples};
+use tachikaze::mp4io::read::{find_video_track, is_video_codec, read_moov, samples};
 use tachikaze::mp4io::write::write_mp4;
 use tachikaze::order::DecodeIdx;
 use tachikaze::plan;
@@ -205,14 +205,20 @@ fn assert_no_gaps_within_range(pts_in_range: &[i64], range_index: usize) {
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn video_only_cut_matches_source_packets_by_crc32() {
-    if common::skip_if_fixture_missing() {
-        return;
-    }
-    if !common::tools_available() {
-        return;
-    }
+    assert_video_only_cut_matches_source(common::fixture_path(), "h264");
+}
 
-    let fixture = common::fixture_path();
+/// 同じ検査を H.265（`hvc1`、クローズド GOP）で行う。
+#[test]
+#[ignore = "tests/fixtures/sample_hevc.mp4 と ffmpeg/ffprobe が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn hevc_video_only_cut_matches_source_packets_by_crc32() {
+    assert_video_only_cut_matches_source(common::hevc_fixture_path(), "hevc");
+}
+
+fn assert_video_only_cut_matches_source(fixture: PathBuf, label: &str) {
+    if common::skip_if_fixture_missing_at(&fixture) || !common::tools_available() {
+        return;
+    }
 
     let moov = read_moov(&fixture).expect("moov を読めること");
     let (video_trak, _) = find_video_track(&moov).expect("映像トラックが見つかること");
@@ -258,10 +264,8 @@ fn video_only_cut_matches_source_packets_by_crc32() {
         .trak
         .iter()
         .map(|trak| {
-            let is_video = matches!(
-                trak.mdia.minf.stbl.stsd.codecs.first(),
-                Some(mp4_atom::Codec::Avc1(_))
-            );
+            let codecs = &trak.mdia.minf.stbl.stsd.codecs;
+            let is_video = codecs.first().is_some_and(is_video_codec);
             if is_video {
                 keep.clone()
             } else {
@@ -270,7 +274,10 @@ fn video_only_cut_matches_source_packets_by_crc32() {
         })
         .collect();
 
-    let tmp_dir = std::env::temp_dir().join(format!("tachikaze-video-e2e-{}", std::process::id()));
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "tachikaze-video-e2e-{label}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&tmp_dir).expect("一時ディレクトリを作れること");
     let out_path = tmp_dir.join("cut_video_only.mp4");
 
