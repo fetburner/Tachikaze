@@ -3617,6 +3617,25 @@ mod tests {
     #[test]
     #[ignore = "dtvindex/chapter_exe/join_logo_scp の実バイナリと実サンプルmp4が必要（docs/toolchain-macos.md）"]
     fn analyze_run_produces_trim_list_with_real_tools() {
+        assert_analyze_run_with_real_tools(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/sample.mp4"
+        ));
+    }
+
+    /// 同じ検査を H.265（`hvc1`）で行う。ロゴ検出は `no_logo` で外しており、H.265 での
+    /// ロゴ検出の品質は確かめていない（#116 の対象外）。
+    #[test]
+    #[ignore = "dtvindex/chapter_exe/join_logo_scp の実バイナリと実サンプルmp4が必要（docs/toolchain-macos.md）"]
+    fn analyze_run_produces_trim_list_for_hevc_with_real_tools() {
+        assert_analyze_run_with_real_tools(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/sample_hevc.mp4"
+        ));
+    }
+
+    /// `input` は絶対パスで渡す（`external::tests` がプロセスの cwd を一時的に変えるため）。
+    fn assert_analyze_run_with_real_tools(input: &str) {
         let _env_guard = TOOL_PATH_ENV_LOCK.lock().unwrap();
 
         // キャッシュの根を明示して、利用者の実際のキャッシュ（`~/.cache/tachikaze`）
@@ -3625,11 +3644,7 @@ mod tests {
 
         let output_dir = unique_scratch_dir("integration-output");
         let config = AnalyzeConfig {
-            // cwd 非依存にする（`external::tests` がプロセスの cwd を一時的に変えるため）。
-            input: PathBuf::from(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/fixtures/sample.mp4"
-            )),
+            input: PathBuf::from(input),
             output: Some(output_dir.join("trim.avs")),
             cache_dir: Some(cache_root.clone()),
             jls_set: vec![],

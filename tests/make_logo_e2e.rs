@@ -12,6 +12,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::process::Command;
 
 use tachikaze::logo::lgd;
@@ -19,16 +20,28 @@ use tachikaze::logo::lgd;
 #[test]
 #[ignore = "tests/fixtures/sample.mp4 と ffmpeg が必要。tests/fixtures/gen.sh を先に実行すること"]
 fn make_logo_output_round_trips_through_lgd_read() {
-    if common::skip_if_fixture_missing() || common::skip_if_missing("ffmpeg") {
+    assert_make_logo_round_trips(&common::fixture_path(), "make-logo-e2e-round-trip");
+}
+
+/// H.265（`hvc1`）でも、映像サイズの取得と ffmpeg でのデコードを経て `.lgd` を書けること。
+/// ロゴの学習・検出の品質は確かめていない（#116 の対象外）。
+#[test]
+#[ignore = "tests/fixtures/sample_hevc.mp4 と ffmpeg が必要。tests/fixtures/gen.sh を先に実行すること"]
+fn make_logo_accepts_hevc_input() {
+    assert_make_logo_round_trips(&common::hevc_fixture_path(), "make-logo-e2e-hevc");
+}
+
+fn assert_make_logo_round_trips(fixture: &Path, tmp_label: &str) {
+    if common::skip_if_fixture_missing_at(fixture) || common::skip_if_missing("ffmpeg") {
         return;
     }
 
-    let cwd = common::make_tmp_dir("make-logo-e2e-round-trip");
+    let cwd = common::make_tmp_dir(tmp_label);
     let output = cwd.join("out.lgd");
 
     let status = Command::new(env!("CARGO_BIN_EXE_tachikaze"))
         .arg("make-logo")
-        .arg(common::fixture_path())
+        .arg(fixture)
         .arg("--rect")
         .arg("620,4,8,8")
         .arg("-o")
