@@ -3612,26 +3612,22 @@ mod tests {
     /// 3ツールの実バイナリはリポジトリに含まれず、用意にも時間がかかる
     /// （`docs/toolchain-macos.md` 参照）ため既定では無視する。実行する場合は
     /// 該当手順でビルドし、`PATH` から引けるようにした上で、`tests/fixtures/gen.sh`
-    /// でフィクスチャを生成し `cargo test -- --ignored` で回すこと。CI では
+    /// でフィクスチャを生成し `cargo test -- --ignored` で回すこと。H.264 と H.265 の両方を
+    /// 1つのテストで見るのは、CI の `e2e` ジョブがこのテストを名前で除外しているため
+    /// （別のテストに分けると、3ツールの無い `e2e` でも動いて失敗する）。CI では
     /// `e2e-tools` ジョブがこのテストを `--skip` なしで回す。
     #[test]
     #[ignore = "dtvindex/chapter_exe/join_logo_scp の実バイナリと実サンプルmp4が必要（docs/toolchain-macos.md）"]
     fn analyze_run_produces_trim_list_with_real_tools() {
-        assert_analyze_run_with_real_tools(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/sample.mp4"
-        ));
-    }
-
-    /// 同じ検査を H.265（`hvc1`）で行う。ロゴ検出は `no_logo` で外しており、H.265 での
-    /// ロゴ検出の品質は確かめていない（#116 の対象外）。
-    #[test]
-    #[ignore = "dtvindex/chapter_exe/join_logo_scp の実バイナリと実サンプルmp4が必要（docs/toolchain-macos.md）"]
-    fn analyze_run_produces_trim_list_for_hevc_with_real_tools() {
-        assert_analyze_run_with_real_tools(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/sample_hevc.mp4"
-        ));
+        for input in [
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sample.mp4"),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/sample_hevc.mp4"
+            ),
+        ] {
+            assert_analyze_run_with_real_tools(input);
+        }
     }
 
     /// `input` は絶対パスで渡す（`external::tests` がプロセスの cwd を一時的に変えるため）。
