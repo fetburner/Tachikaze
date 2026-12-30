@@ -48,6 +48,94 @@ sample entry（`Codec::Mp3`）は音声として識別するが、情報保持�
 
 `moov` の decode → encode ではバイト数が 3174871 から 3174931 に増えた（+60 bytes）。
 
+## H.265（HEVC）入力（#117）
+
+H.265 対応（#116）の前提を固めるための調査。2026-12-27 に macOS 27.3（Apple Silicon）、ffmpeg 9.1（libx265）、mp4-atom 0.17.1 で測った。製品コードは変えていない。
+
+### 結論
+
+- 実録画の13本はすべて `hvc1`・8bit 4:2:0・クローズド GOP だった。`hev1` は ffmpeg で生成したものでだけ確認した
+- **オープン GOP は `leading_frame_count` では検出できない。** 生成した H.265 のオープン GOP 3本と、対照の H.264 1本は、どれも `leading_frame_count` が 0 だった。立つのは `requires_earlier_rap`（フラグ `0x20`）で、`check_closed_gop` は両方を見ているので止められる
+- `dtvindex build` と `chapter_exe` は、音声のある H.265 入力をすべて処理できた
+- `mp4-atom` は `Hvc1` / `Hev1` を認識し、幅・高さ・bit depth を取れる
+
+`leading_frame_count` が数えるのは、ファイルで最初のキーフレームより前に表示されるフレームだけである。途中の GOP の先頭にある先行フレームは `requires_earlier_rap` になる。
+
+### 実録画
+
+2022年10月〜11月の録画のうち、映像が H.265 の13本。どれも L-SMASH で多重化されていて、GOP は300フレーム固定、並べ替え（B フレーム）は無い。
+
+| 項目 | 結果 |
+|---|---|
+| FourCC | 13本とも `hvc1` |
+| 解像度 | 1440x1080 が10本、1920x1080 が3本 |
+| profile / bit depth | Main、8bit 4:2:0 |
+| フレーム数 / キーフレーム数 | 43,191〜53,992 / 144〜180 |
+| キーフレームの NAL | すべて `IDR_N_LP`（20） |
+| `leading_frame_count` / `requires_earlier_rap` | どちらも 0 |
+| サンプル内の VPS/SPS/PPS | 無し（キーフレームを全数確認） |
+| 音声 | AAC。2ch が2本、5.1ch が6本、2ch の2本立てが5本 |
+| elst | 全トラックにある（`prepare` での除去が要る） |
+| `dtvindex build` | 13本とも成功 |
+| `chapter_exe -v` | 13本とも成功 |
+| `mp4-atom` | 13本とも `Hvc1`。幅・高さは ffprobe と一致。映像の `stsd` は再 encode してもバイト一致 |
+
+音声が2本ある5本は、H.265 に対応しても `prepare` が拒否する。
+
+### 生成したクリップ
+
+640x360、30000/1001fps、20秒、599フレーム。NAL は `ffmpeg -c copy` で取り出したビットストリームから直接数え、`.dtvi` のフラグと突き合わせた。
+
+| クリップ | FourCC | キーフレームの NAL | RASL | `leading_frame_count` | `requires_earlier_rap` | 判定 |
+|---|---|---|---:|---:|---:|---|
+| クローズド | `hvc1` / `hev1` | IDR 5 | 0 | 0 | 0 | クローズド |
+| クローズド、10bit | `hvc1` | IDR 5 | 0 | 0 | 0 | クローズド |
+| クローズド、`repeat-headers=1` | `hev1` | IDR 5 | 0 | 0 | 0 | クローズド |
+| `open-gop=1` | `hvc1` / `hev1` | IDR 1、CRA 4 | 5 | **0** | 5 | オープン |
+| x265 の既定（GOP の指定なし） | `hev1` | IDR 1、CRA 2 | 4 | **0** | 4 | オープン |
+| 対照: H.264 の `open-gop=1` | `avc1` | — | — | **0** | 5 | オープン |
+
+- x265 は既定でオープン GOP になる。`open-gop=0` を必ず付ける
+- `hev1` でも、ffmpeg の出力はパラメータセットを `hvcC` にだけ持つ。`repeat-headers=1` を付けるとサンプル内にも入る
+- `chapter_exe` は音声の無いクリップでは `No Audio!` で終了する（コーデックとは無関係）
+- 生成クリップの映像の `stsd` は、調べた3本（`hvc1` / `hev1` / 10bit）とも、`mp4-atom` で再 encode すると元とバイト一致しない
+
+### フィクスチャの推奨フラグ
+
+`tests/fixtures/gen.sh` の H.264 と同じ GOP 構成にする。`-tag:v` を `hev1` に替えれば `hev1` 版になる。
+
+```console
+$ ffmpeg -y \
+    -f lavfi -i "testsrc2=size=640x360:rate=30000/1001" \
+    -f lavfi -i "aevalsrc=0.5*sin(2*PI*(200+400*t)*t):s=48000" \
+    -t 20 -shortest \
+    -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 \
+    -x265-params keyint=120:min-keyint=120:scenecut=0:bframes=2:open-gop=0 \
+    -c:a libopus -b:a 96k -use_editlist 0 \
+    sample_hevc.mp4
+```
+
+オープン GOP で止まることを確かめるフィクスチャは、同じコマンドの `open-gop=0` を `open-gop=1` に替える。
+
+### 試作での cut と auto
+
+リポジトリ外のコピーで `is_video_codec` と `video_size_from_trak` に `Hvc1` / `Hev1` を足した。他は master（`f0e1e77`）のまま。
+
+| 入力 | コマンド | 結果 |
+|---|---|---|
+| クローズドの生成クリップ4本（`hvc1` / `hev1` / `hev1` + `repeat-headers=1` / 10bit） | `cut --verify` | 成功。ffmpeg での全編デコードもエラー無し |
+| オープン GOP の生成クリップ2本 | `cut` | オープン GOP のエラーで停止 |
+| 実録画（2ch、CM あり） | `auto --ignore-gate --verify` | 成功。3区間、44,100フレーム、A/V のずれは区間あたり最大 9ms |
+| 実録画（2ch、1区間） | 同上 | 成功 |
+| 実録画（5.1ch、1区間） | 同上 | 成功。A/V のずれ −50ms で閾値超過の警告が出た |
+
+### 見ていないこと
+
+- 実録画の `hev1`、オープン GOP、10bit（該当する録画が無かった）
+- RADL を持つクローズド GOP。`radl=2` と `radl=3` を試したが、RADL のフレームは生成されなかった。先行フレームなので `requires_earlier_rap` が立ち、安全側に拒否される見込みだが未検証
+- 途中でパラメータセットの内容が変わる `hev1`。`avc3` を拒否しているのと同じ懸念がある
+- cut 後の H.265 のプレイヤーでの再生
+
 ## ファイル別
 
 | | A | B | C |
