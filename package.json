@@ -6,7 +6,7 @@
     "docs-lint": "textlint README.md CLAUDE.md THIRD-PARTY-NOTICES.md 'docs/**/*.md' '.github/ISSUE_TEMPLATE/*.md'"
   },
   "devDependencies": {
-    "textlint": "16.1.4",
+    "textlint": "16.2.2",
     "textlint-rule-preset-ja-technical-writing": "12.1.0"
   }
 }
